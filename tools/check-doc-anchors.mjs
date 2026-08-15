@@ -22,7 +22,38 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const docs = (await readdir(root)).filter((f) => f.endsWith('.md')).sort();
 
 // `js/foo.js` → `barBaz`, `qux`     (one or more backticked symbols)
-const REF = /`((?:js|data|tools|test|tests)\/[\w.-]+)`\s*(?:→|->)\s*((?:`[\w$.]+`(?:\s*,\s*)?)+)/g;
+// `js/foo.js` → `barBaz`, `qux`     (one or more backticked anchors)
+//
+// index.html is included deliberately. Findings about layout and tap targets
+// anchor to CSS selectors, and leaving those out meant the document's promise
+// that references are checked was true of the JS and quietly false of the
+// markup — the half most likely to be restyled.
+const REF = /`((?:(?:js|data|tools|test|tests)\/[\w.-]+|index\.html))`\s*(?:→|->)\s*((?:`[^`\n]+`(?:\s*,\s*)?)+)/g;
+
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/* An anchor is either a JS identifier or a CSS selector / attribute snippet.
+   Identifiers must match on WORD BOUNDARIES: a plain substring test reports
+   success for a symbol renamed to something longer — `foo` is "found" inside
+   `fooRenamed` — which is precisely the case this check exists to catch, and
+   it passed that case until it was fixed.
+
+   Selectors like `#hudIcons button` or `env(safe-area-inset-*)` contain
+   spaces, parens and stars, so a word-boundary test is meaningless for them;
+   they are matched literally. Whitespace is allowed to vary, because CSS gets
+   reformatted and a reformat is not a rename. */
+function resolves(src, anchor) {
+  if (/^[\w$.]+$/.test(anchor)) {
+    return new RegExp(`(?<![\\w$])${escapeRe(anchor)}(?![\\w$])`).test(src);
+  }
+  // Selectors need a boundary too, for the same reason identifiers do:
+  // without it, renaming `.log-tab` to `.log-tabX` still "resolves". The
+  // boundary class includes `-` here (a hyphen continues a CSS identifier)
+  // but must NOT for JS above, where `foo-bar` is two identifiers subtracted
+  // and `foo` really does occur.
+  const body = escapeRe(anchor).replace(/\s+/g, '\\s+');
+  return new RegExp(`(?<![\\w-])${body}(?![\\w-])`).test(src);
+}
 
 const broken = [];
 let refs = 0;
@@ -38,14 +69,11 @@ for (const docName of docs) {
     broken.push(`${docName} cites ${file} — file does not exist`);
     continue;
   }
-  for (const [, symbol] of symbolBlob.matchAll(/`([\w$.]+)`/g)) {
+  for (const [, symbol] of symbolBlob.matchAll(/`([^`\n]+)`/g)) {
     refs++;
-    // Whole-word, not substring. A plain `includes` reports success for a
-    // symbol that has merely been renamed to something longer — `foo` is
-    // "found" inside `fooRenamed` — which is precisely the case this check
-    // exists to catch, and it passed that case until this was fixed.
-    const whole = new RegExp(`(?<![\\w$])${symbol.replace(/\./g, '\\.')}(?![\\w$])`);
-    if (!whole.test(src)) broken.push(`${docName} cites ${file} — no symbol "${symbol}"`);
+    if (!resolves(src, symbol)) {
+      broken.push(`${docName} cites ${file} — no anchor "${symbol}"`);
+    }
   }
  }
 }

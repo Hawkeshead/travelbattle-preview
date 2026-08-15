@@ -7,8 +7,14 @@ inferred.
 References name a **file and a symbol**, not a line number. Line numbers drifted
 twice — once through the ES module conversion, once through the visual overhaul
 — and both times this document silently pointed at unrelated code. Search for
-the symbol. `npm run check` verifies every reference still resolves, so a rename
-that orphans a finding fails the build instead of rotting quietly.
+the symbol. `npm run check` verifies every `file` → `symbol` reference still
+resolves, in this file and in every other top-level document, so a rename that
+orphans a finding fails the build instead of rotting quietly. CSS selectors in
+`index.html` are checked the same way.
+
+A few findings name a file with no symbol — L12, L13 and L16 — because their
+subject is the file or the data entry itself rather than any code inside it.
+Those are not checked, and there is nothing in them to rot.
 
 Severity uses the standard triage rule: **CRITICAL/HIGH fix now, MEDIUM gets a
 deadline, LOW gets tracked.**
@@ -49,8 +55,10 @@ game dies on load with a blank overlay.
 `9ea94c2`. It was found while verifying the refactor, not caused by it.
 
 Fixed by extracting `ensureModeChoices()` in `js/ui-menus.js`, which creates the
-element if it is missing and returns it, and routing every `campaign.js` call
-site through it. Behaviour on the working path is unchanged. Guarded by a test
+element if it is missing and returns it, and routing the `campaign.js` call
+sites that USE the element through it. One direct fetch remains in
+`campaign.js` — the one that only hides the row — and it is null-guarded, so it
+cannot reproduce the crash. Behaviour on the working path is unchanged. Guarded by a test
 in `tests/smoke.spec.js`, confirmed to fail against the unfixed code.
 
 ### F2. The board rendered horizontally squashed on phones (was M12)
@@ -119,12 +127,15 @@ standard 17-unit army. **12 of the 28 side-rosters fall below the threshold**,
 making 11 of the 14 Operations unplayable. Only `op-caesars-camp`,
 `op-beaumont` and `op-sabugal` are deployable on both sides.
 
-The failure is silent and unrecoverable. Once the reservation maths caps the
-current Brigade, `renderRoster` draws no unit chips at all and the Confirm
-button stays disabled. Nothing on screen responds. The only way out is a page
-reload.
+The failure is unrecoverable, and misleading rather than silent. Once the
+reservation maths caps the current Brigade, `renderRoster` still draws every
+remaining chip — greyed out, with no click handler — and appends the note
+"Remaining units are reserved for your other Brigades." That sentence is true
+and completely misdirecting: it implies a later Brigade will get them, when in
+fact no further Brigade can ever be started. The Confirm button stays disabled,
+nothing responds to taps, and the only way out is a page reload.
 
-The AI path fails the same way: `aiDeployStepHard` (`js/ai-deployment.js:66`)
+The AI path fails the same way: `aiDeployStepHard` (`js/ai-deployment.js` → `aiDeployStepHard`)
 calls `confirmCurrentBrigade()`, which returns early, and nothing reschedules
 the next step — the AI simply stops mid-deployment with no log entry.
 
@@ -161,6 +172,8 @@ Guarded by `test/scenarios.test.js`.
 
 ## HIGH
 
+*(Numbering starts at H2. There is no H1 and never was — it is an off-by-one from when this list was first written, left alone so the existing references stay valid.)*
+
 ### H2. A second dice roll within 2.9 seconds silently voids the first combat — verified
 
 **Where:** `js/dice.js` → `presentRollTrigger` (the `clearTimeout`) vs `showDice` (the 2900ms `_fadeT`)
@@ -195,7 +208,8 @@ only when the unit is actually drawn. When two Infantry double up into a Column,
 `getUnitVisualPos(u1)` — and never queries `u2`. Nothing else queries it either.
 
 `u2`'s animation entry is therefore orphaned forever. The animation loop's
-continue condition is `Object.keys(unitAnimations).length > 0`, so it stays true
+continue condition is `stillAnimating || lineActive || deathActive`, and
+`stillAnimating` is `Object.keys(unitAnimations).length > 0` — so it stays true
 and `requestAnimationFrame` reschedules for the rest of the match.
 
 This is not a cheap idle loop. Every frame, `draw()` rebuilds the road adjacency
@@ -279,47 +293,69 @@ Guarded by `test/scenarios.test.js`.
 
 | # | Finding | Where |
 |---|---|---|
-| M1 | `op-beaumont`'s escape edge (row 9) is red's own deployment row, so the escape condition is satisfied at deployment. The `all` combinator with PROTECT_UNIT stops it being an instant win, but red still wins at the turn limit by doing nothing. Conversely, blue destroying red's artillery produces two *different* winners, which the `all` combinator treats as no winner — so that path wins blue nothing either. The escape edge may well be a deliberate scenario choice; the `all`-combinator behaviour is not. | `data/scenarios.json`; `js/ui-deployment.js:193`; `js/engine-objectives.js:84` |
-| M2 | Undo reaches back past a resolved dice roll, so a player can undo a bad result and roll again. `pushUndoSnapshot` runs before the fight, and Undo re-enables once the dice popup fades. Whether this is a bug depends on how the game should feel — forgiving is a defensible choice for hotseat. If it should be blocked, the fix is to stop snapshotting before a roll, not to disable Undo. | `js/ui-battle.js:477`, `:488` |
-| M3 | `state._aiPlanUsed` holds a Set of *object references* into `AI_DEPLOY_PLANS`. The undo snapshot JSON round-trip revives them as fresh objects, so `.has()` is permanently false afterwards and the AI re-walks plan entries it already used. | `js/ai-deployment.js:87`, `:99`; `js/engine-state.js:18-29` |
-| M4 | Charge can be granted through a pivot. `computeChargeDestinations` never checks `m.steps`, and `isCleanChargeRun` checks midpoint terrain but not occupancy, so the pathfinder can route around a friendly unit in 3 steps and the destination still qualifies as a clean charge. **Check the Hub's merged rules before changing anything** — if the merged set permits this, it is intended and this should be closed. | `js/engine-rules.js:127-147` |
-| M5 | `checkEscapeZone`'s impossible-to-win test double-counts: escaped units are still on the board and already inside `remaining`, so subtracting `escaped` from the threshold is wrong. It also counts Brigadiers on one side of the comparison but not the other. | `js/engine-objectives.js:44-50` |
-| M6 | `checkEliminateTarget` counts withdrawn Brigadiers as kills — `removeUnit` marks a Brigadier `removed` when its Brigade breaks, so each break contributes 2 toward the target count. | `js/engine-objectives.js:55` |
-| M7 | Each of the 50 retained undo snapshots holds a full serialised copy of `state`, including the monotonically growing `matchLog`. Late in a long match this is tens of megabytes of retained strings on a phone. | `js/engine-state.js:16-34` |
-| M8 | No `pointercancel` handler in the roster drag. Cancellation is common on mobile; the document listeners leak, `dragState` stays non-null so the board keeps painting a hover cell, and the drag ghost is stranded. | `js/ui-deployment.js:137-174` |
-| M9 | `draw()` recomputes static terrain data — connected regions three times, the full road adjacency map, the parchment and vignette overlays — on every single frame, though none of it depends on unit state. | `js/render-board.js:456`, `:486`, `:512-523`, `:585` |
-| M10 | Every viewport resize calls `resetMapView()`, destroying the player's zoom. On mobile the URL bar collapsing fires `resize`, so scrolling wipes a pinch-zoom. Undebounced, so each event also triggers a full canvas reallocation. | `js/render-board.js:144`; `js/ui-battle.js:715` |
-| M13 | Tap targets are below the 44px minimum throughout (HUD buttons 38px at `:84`, dropping to 32px in landscape at `:301`; roster chips ~28px at `:201`; log tabs ~22px at `:175`), and combat information is set small: the Field Report at 10.5px (`:182`), dice notes at 8px and the dice legend at 8.5px (`:251-252`). Those last two carry the bonus reasons and margin legend. | `index.html:84`, `:175`, `:182`, `:201`, `:251-252`, `:301` |
-| M14 | No ARIA, no keyboard path, no focus management in any of the three modals. The canvas is the whole game surface and has no accessible name or text alternative. `#logOverlay` stays focusable and screen-reader-visible when "closed" — it is hidden by transform only. | `index.html` (throughout); `js/ui-battle.js:636-641` |
+| M1 | `op-beaumont`'s escape edge (row 9) is red's own deployment row, so the escape condition is satisfied at deployment. The `all` combinator with PROTECT_UNIT stops it being an instant win, but red still wins at the turn limit by doing nothing. Conversely, blue destroying red's artillery produces two *different* winners, which the `all` combinator treats as no winner — so that path wins blue nothing either. The escape edge may well be a deliberate scenario choice; the `all`-combinator behaviour is not. | `data/scenarios.json`; `js/ui-deployment.js` → `attemptDeployAt`; `js/engine-objectives.js` → `checkScenarioObjective` |
+| M2 | Undo reaches back past a resolved dice roll, so a player can undo a bad result and roll again. `pushUndoSnapshot` runs before the fight, and Undo re-enables once the dice popup fades. `undoLastAction` does refuse while the dice overlay is showing, which narrows the window but does not close it — the overlay is hidden in the same tick the result is applied. Whether this is a bug depends on how the game should feel — forgiving is a defensible choice for hotseat. If it should be blocked, the fix is to stop snapshotting before a roll, not to disable Undo. | `js/ui-battle.js` → `onCellClick`; `js/engine-state.js` → `undoLastAction` |
+| M3 | `state._aiPlanUsed` holds a Set of *object references* into `AI_DEPLOY_PLANS`. The undo snapshot JSON round-trip revives them as fresh objects, so `.has()` is permanently false afterwards and the AI re-walks plan entries it already used. | `js/ai-deployment.js` → `aiDeployStep`, `placeAiPlanEntry`; `js/engine-state.js` → `snapshotState`, `restoreState` |
+| M4 | Charge can be granted through a pivot. `computeChargeDestinations` never checks `m.steps`, and `isCleanChargeRun` checks midpoint terrain but not occupancy, so the pathfinder can route around a friendly unit in 3 steps and the destination still qualifies as a clean charge. **Check the Hub's merged rules before changing anything** — if the merged set permits this, it is intended and this should be closed. | `js/engine-rules.js` → `isCleanChargeRun`, `computeChargeDestinations` |
+| M5 | `checkEscapeZone`'s impossible-to-win test double-counts: escaped units are still on the board and already inside `remaining`, so subtracting `escaped` from the threshold is wrong. It also counts Brigadiers on one side of the comparison but not the other. | `js/engine-objectives.js` → `checkEscapeZone` |
+| M6 | `checkEliminateTarget` counts withdrawn Brigadiers as kills — `removeUnit` marks a Brigadier `removed` when its Brigade breaks, so each break contributes 2 toward the target count. | `js/engine-objectives.js` → `checkEliminateTarget` |
+| M7 | Each of the 50 retained undo snapshots holds a full serialised copy of `state`, including the monotonically growing `matchLog`. The 50 is a per-phase ceiling rather than a per-match one — `resetUndoStack` runs at the start of every phase and on Brigade confirm — so the cost is bounded, but each snapshot still carries the whole match log, which is not. | `js/engine-state.js` → `undoStack`, `pushUndoSnapshot`, `snapshotState` |
+| M8 | No `pointercancel` handler in the roster drag. Cancellation is common on mobile; the document listeners leak, `dragState` stays non-null so the board keeps painting a hover cell, and the drag ghost is stranded. | `js/ui-deployment.js` → `startChipDrag` |
+| M9 | `draw()` recomputes static terrain data — connected regions three times, the full road adjacency map, and the vignette gradient — on every single frame, though none of it depends on unit state. The parchment and grass textures are memoized and cost one `fillRect` each; the region walks and the adjacency rebuild are the real per-frame expense. | `js/render-board.js` → `findConnectedRegions`, `roadConn`, `getParchmentTexturePattern`, `vignette` |
+| M10 | Every viewport resize calls `resetMapView()`, destroying the player's zoom. On mobile the URL bar collapsing fires `resize`, so scrolling wipes a pinch-zoom. Undebounced, so each event also triggers a full canvas reallocation. | `js/render-board.js` → `sizeCanvas`, `resetMapView`; `js/ui-battle.js` → `initBattleControls` |
+| M13 | Partly fixed by the visual overhaul, which took HUD buttons to 44px and gave roster chips `min-height:44px` in phone portrait. What remains: log tabs are ~23px with no minimum; roster chips stay ~29px on desktop and in landscape, where the media query doesn't apply; and HUD buttons drop to 40px in landscape — deliberately, since that layout is height-limited, but still under the 44px guideline. Combat information is also set small: the Field Report at 10.5px, dice notes at 8px and the dice legend at 8.5px. Those last two carry the bonus reasons and margin legend. | `index.html` → `#hudIcons button`, `.log-tab`, `#log`, `.roster-chip`, `.dice-notes`, `.dice-legend` |
+| M14 | No ARIA, no keyboard path, no focus management in any of the three modals. The canvas is the whole game surface and has no accessible name or text alternative. `#logOverlay` stays focusable and screen-reader-visible when "closed" — it is hidden by transform only. | `index.html` (throughout); `js/ui-battle.js` → `initBattleControls` |
 
 ---
 
 ## LOW
 
+### L-AUDIO-KEY. The audio preferences key is not scoped per deployment
+
+**Where:** `js/audio-manager.js` → `loadPrefs`, `savePrefs`
+
+Campaign progress is now scoped per deployment via `js/storage.js`, because
+GitHub Pages serves every project site of an account from one origin and the
+path does not isolate `localStorage`. The audio preferences key `tb:audioPrefs`
+is not, so a preview build and the live build still share mute and volume
+settings.
+
+Left as-is deliberately. `js/audio-*.js` are still classic scripts, unplugged
+from the game — `index.html` does not load them, so this code never runs today
+and the collision is theoretical. Giving the file a module `import` would break
+the classic-script contract the linter config encodes, and inlining a second
+copy of the scope logic is exactly the drift the shared module exists to
+prevent.
+
+Fix it when audio is plugged back in and these files become modules: import
+`readScoped`/`writeScoped` from `js/storage.js`. The stakes are low either way
+— worst case a preview visit changes your volume sliders on the live site.
+
+
 | # | Finding | Where |
 |---|---|---|
-| L1 | Three elements share `id="actionRow"` — invalid HTML. Nothing calls `getElementById('actionRow')` today, so nothing breaks yet. | `index.html:362`, `:366`, `:376` |
-| L2 | The re-roll prompt reports `rolls[0]` rather than the kept best die, so a unit that rolled [2,5] and kept 5 is described as having "rolled a 2". | `js/engine-rules.js:348` |
-| L3 | Menu buttons come back stacked vertically after backing out of Operations or Campaigns — the shared `#modeChoices` has its `flexDirection` set but never reset. | `js/ui-menus.js:84`; `js/campaign.js:40` |
-| L4 | The action-line fade divides by a hard-coded 3800ms while the default duration is 1800ms, so a default line begins fading after about 73ms. | `js/render-board.js:695` |
-| L5 | Unreachable branch: `minRoll` is clamped to ≤6 on the line above, so the "Out of range" message can never print. | `js/ui-battle.js:538-539` |
-| L6 | Overlay portraits are injected as `<img src>` with no `onerror`, so a missing file leaves a broken-image icon in the unit panel. | `js/ui-battle.js:409-413` |
-| L7 | `rallying` is set on a routed unit and never cleared, so the "Rallying" tag is permanent from the first rout onward. | `js/engine-rules.js:554` |
-| L8 | Replay exit leaves stale brigade pips in the top bar — `renderBrigadeStatus` runs during replay but is never re-run on exit. | `js/replay.js:145-158` |
-| L9 | `audio.pan` is dead code; `HTMLAudioElement` has no `pan` property, so the guard is always false. | `js/audio-manager.js:96` |
-| L10 | Dead state fields never read or written: `state.deployQueue`, `state.pendingTurnarounds`, `state.log`, and the unit field `pushed`. The unit-shape comment documents `hp`, `mustTurnOnly` and `facing`, none of which exist. | `js/data-core.js:254`, `:257`, `:262`, `:264` |
-| L11 | Stale comment states both boards have no HILL squares and asks for that to be flagged. They now have 21 and 11 respectively, and hills drive two real rules (defender tie-win, overhead artillery fire). | `js/data-core.js:53-57` |
+| L1 | Three elements share `id="actionRow"` — invalid HTML. Nothing calls `getElementById('actionRow')` today, so nothing breaks yet. | `index.html` → `#actionRow` |
+| L2 | The re-roll prompt reports `rolls[0]` rather than the kept best die, so a unit that rolled [2,5] and kept 5 is described as having "rolled a 2". | `js/engine-rules.js` → `offerCombatReroll` |
+| L3 | Menu buttons come back stacked vertically after backing out of Operations or Campaigns — the shared `#modeChoices` has its `flexDirection` set but never reset. | `js/ui-menus.js` → `showOperationsMenu`, `showModeSelect`; `js/campaign.js` → `showCampaignMenu` |
+| L4 | The action-line fade divides by a hard-coded 3800ms while the default duration is 1800ms, so a default line begins fading after about 73ms. | `js/render-board.js` → `activeActionLine`, `showActionLine` |
+| L5 | Unreachable branch: `minRoll` is clamped to ≤6 on the line above, so the "Out of range" message can never print. | `js/ui-battle.js` → `fireArtillery`, `minRoll` |
+| L6 | Overlay portraits are injected as `<img src>` with no `onerror`, so a missing file leaves a broken-image icon in the unit panel. | `js/ui-battle.js` → `renderUnitInfo`, `BRIGADIER_PORTRAIT_KEY` |
+| L7 | `rallying` is set on a routed unit and never cleared, so the "Rallying" tag is permanent from the first rout onward. | `js/engine-rules.js` → `retreatAndRally` |
+| L8 | Replay exit leaves stale brigade pips in the top bar — `renderBrigadeStatus` runs during replay but is never re-run on exit. | `js/replay.js` → `exitReplay` |
+| L9 | `audio.pan` is dead code; `HTMLAudioElement` has no `pan` property, so the guard is always false. | `js/audio-manager.js` → `playEffect` |
+| L10 | Dead state fields never read or written: `state.deployQueue`, `state.pendingTurnarounds`, `state.log`. The unit field `pushed` is a separate case — it is initialised at unit creation but never read anywhere. The unit-shape comment documents `hp`, `mustTurnOnly` and `facing`, none of which exist. | `js/data-core.js` → `deployQueue`, `pendingTurnarounds`, `mustTurnOnly` |
+| L11 | Stale comment states both boards have no HILL squares and asks for that to be flagged. They now have 21 and 11 respectively, and hills drive two real rules (defender tie-win, overhead artillery fire). | `js/data-core.js` → `BOARD_A_TERRAIN`, `BOARD_B_TERRAIN` |
 | L12 | Three orphaned files: `js/audio-catalog.js`, `js/audio-hooks.js`, `js/audio-manager.js` remain on disk after the audio system was unplugged in `9ea94c2`, referenced by nothing. They were deliberately left untouched by the ES module conversion, so reconnecting them means converting them too — adding `export`/`import` and moving their top-level listeners into an init function called from `boot.js`. | `js/` |
-| L16 | The remaining `document.getElementById('modeChoices')` call sites in `js/ui-menus.js` and `js/engine-objectives.js` still fetch the element directly rather than through `ensureModeChoices()`. They are safe today because every path that reaches them has already passed through `showModeSelect`, but it is the same pattern that caused F1. Worth making uniform next time that code is touched. | `js/ui-menus.js`, `js/engine-objectives.js` |
-| L15 | `toggleUnitBio` is assigned to `window` so the inline `onclick` injected via `innerHTML` can still reach it after modularization. The tidier fix is to attach the handler with `addEventListener` right after the `innerHTML` assignment and drop the global entirely. Deferred because it is a behaviour change, and the refactor's contract was to preserve behaviour exactly. | `js/ui-battle.js:355`, `:403` |
 | L13 | Two authored Operations, `op-barba-del-puerco` and `op-frischermont`, exist in `scenarios.json` with full objectives but are referenced by no campaign branch. They are reachable only from the standalone Operations menu. | `data/campaigns.json` |
-| L14 | Five of the ten declared AI plan types can never be produced by `updateOperationalPlan`, though `assignBrigadeMissions` and `missionMoveBonus` both have live branches for them. | `js/ai-strategy.js:18-19`, `:121-137` |
+| L14 | Five of the ten declared AI plan types can never be produced by `updateOperationalPlan`, though `assignBrigadeMissions` and `missionMoveBonus` both have live branches for them. | `js/ai-strategy.js` → `OPERATIONAL_PLAN_TYPES`, `updateOperationalPlan` |
+| L15 | `toggleUnitBio` is assigned to `window` so the inline `onclick` injected via `innerHTML` can still reach it after modularization. The tidier fix is to attach the handler with `addEventListener` right after the `innerHTML` assignment and drop the global entirely. Deferred because it is a behaviour change, and the refactor's contract was to preserve behaviour exactly. | `js/ui-battle.js` → `toggleUnitBio`, `renderUnitInfo` |
+| L16 | The remaining `document.getElementById('modeChoices')` call sites still fetch the element directly rather than through `ensureModeChoices()`. There are five files, not the two originally listed: `js/ui-menus.js`, `js/engine-objectives.js`, `js/engine-rules.js`, `js/ui-battle.js` and `js/campaign.js`. They are safe today because every path that reaches them has already passed through `showModeSelect`, but it is the same pattern that caused F1. Worth making uniform next time that code is touched. | `js/ui-menus.js`, `js/engine-objectives.js` |
 
 ---
 
 ## Not bugs — checked and sound
 
-- **Data loading error handling.** `js/data-core.js:11-38` wraps every request in
+- **Data loading error handling.** `js/data-core.js` → `TB_DATA`, `loadJSON` wraps every request in
   try/catch and renders a specific, genuinely helpful failure page naming the
   file and the likely cause. Better than most production code.
 - **localStorage handling.** Both `campaign.js` and `audio-manager.js` wrap
@@ -331,7 +367,7 @@ Guarded by `test/scenarios.test.js`.
 - **Audio degradation.** Failures fall back to silence at three independent
   levels, and the 8-second release safety net correctly prevents a stuck
   counter from permanently muting a sound.
-- **Strict-mode cleanliness.** All 20 files parse under strict mode. No `var`
+- **Strict-mode cleanliness.** All 21 files parse under strict mode. No `var`
   anywhere, no implicit globals, no `eval`, no `with`, no string `setTimeout`.
 - **The "House rule" comments** in `js/engine-rules.js` — the +1 against a unit
   still turned around, and the run-to-the-corner edge retreat — are intentional,
