@@ -21,6 +21,24 @@ Some sound libraries do ask for a credit line in exchange (CC-BY ones do). If a
 future sound comes from one of those, add a line for it in `AUDIO_CREDITS.txt`
 at the same time you add the file, so the record doesn't drift.
 
+## Fonts
+
+| Files | Family | Source | Licence |
+|---|---|---|---|
+| `assets/fonts/cormorant-garamond-*.woff2` | Cormorant Garamond | [Google Fonts](https://fonts.google.com/specimen/Cormorant+Garamond) | SIL Open Font License 1.1 |
+| `assets/fonts/cinzel-*.woff2` | Cinzel | [Google Fonts](https://fonts.google.com/specimen/Cinzel) | SIL Open Font License 1.1 |
+| `assets/fonts/inter-*.woff2` | Inter | [Google Fonts](https://fonts.google.com/specimen/Inter) | SIL Open Font License 1.1 |
+| `assets/fonts/ibm-plex-mono-*.woff2` | IBM Plex Mono | [Google Fonts](https://fonts.google.com/specimen/IBM+Plex+Mono) | SIL Open Font License 1.1 |
+
+The OFL allows bundling and redistribution, including commercially, with no
+attribution requirement — recorded here because it's useful to know, not
+because anything is owed.
+
+These used to be loaded from Google's CDN. They're served from this repo now
+so the game's typography can't be broken by a request failing, and so the two
+extra origins come off the critical path. Latin subsets only, and only the
+weights the stylesheet asks for.
+
 ## Pictures
 
 - `assets/portraits/` — 24 regiment portraits, carried across from the
