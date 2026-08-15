@@ -247,8 +247,8 @@ export function drawUnit(u, off){
   ctx.globalAlpha = concealed ? 0.55 : 1;
   ctx.fillStyle = col;
   ctx.strokeStyle = isSel ? '#f4e9c9' : 'rgba(0,0,0,0.4)';
-  ctx.lineWidth = isSel ? 3 : 1.5;
-  if(concealed) ctx.setLineDash([3,2]);
+  ctx.lineWidth = isSel ? selectionStrokeWidth(size) : outlineWidth(size);
+  if(concealed) ctx.setLineDash(concealDash(size));
 
   if(t.key==='INFANTRY' || t.key==='GUARD'){
     if(u.formation==='square') drawInfantrySquareDots(size);
@@ -279,8 +279,10 @@ export function drawUnit(u, off){
 
   // status pip: turned-around indicator, kept clear of the guard/heavy asterisk corner
   if(u.turnOnly){
+    ctx.save();
     ctx.fillStyle = '#c9a24a';
-    ctx.beginPath(); ctx.arc(cx-size*0.36, cy-size*0.34, 5, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx-size*0.36, cy-size*0.34, statusPipRadius(size), 0, Math.PI*2); ctx.fill();
+    ctx.restore();
   }
 }
 
@@ -299,8 +301,8 @@ export function drawColumnUnitPair(u1, u2){
   ctx.globalAlpha = concealed ? 0.55 : 1;
   ctx.fillStyle = col;
   ctx.strokeStyle = isSel ? '#f4e9c9' : 'rgba(0,0,0,0.4)';
-  ctx.lineWidth = isSel ? 3 : 1.5;
-  if(concealed) ctx.setLineDash([3,2]);
+  ctx.lineWidth = isSel ? selectionStrokeWidth(size) : outlineWidth(size);
+  if(concealed) ctx.setLineDash(concealDash(size));
   drawColumnDots(size);
   ctx.setLineDash([]);
   ctx.globalAlpha = 1;
@@ -310,9 +312,40 @@ export function drawColumnUnitPair(u1, u2){
     drawGoldAsterisk(size, cx + size*0.34, cy - size*0.36);
   }
   if(u1.turnOnly || u2.turnOnly){
+    ctx.save();
     ctx.fillStyle = '#c9a24a';
-    ctx.beginPath(); ctx.arc(cx-size*0.34, cy-size*0.36, 5, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx-size*0.34, cy-size*0.36, statusPipRadius(size), 0, Math.PI*2); ctx.fill();
+    ctx.restore();
   }
+}
+
+/* =========================================================
+   MARKER SCALE HELPERS
+
+   These used to be fixed pixel values, which is fine at the 68px cells a
+   desktop board gets and destructive at the ~19px cells a phone gets. A 3px
+   selection stroke around a 2px-wide dot doesn't highlight the marker, it
+   replaces it; a 5px status pip covers nearly half the cell.
+
+   Everything here is expressed as a fraction of `size` (the marker's drawing
+   box, itself derived from CELL), with a floor so nothing vanishes entirely.
+   The fractions are set so the values match the old constants at desktop
+   scale — this changes small cells and leaves large ones alone.
+========================================================= */
+export function statusPipRadius(size){
+  return Math.max(1.5, size*0.12);   // was a flat 5
+}
+export function selectionStrokeWidth(size){
+  return Math.max(1.25, size*0.07);  // was a flat 3
+}
+export function outlineWidth(size){
+  return Math.max(0.75, size*0.036); // was a flat 1.5
+}
+export function concealDash(size){
+  // A [3,2] dash is invisible below roughly CELL 40 — the gaps fall under a
+  // device pixel. Scale it so "concealed" stays readable as a dashed edge.
+  const d = Math.max(1.5, size*0.07);
+  return [d, d*0.67];
 }
 
 // Selection highlights. Written from ui-battle.js, engine-state.js and

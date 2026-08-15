@@ -249,7 +249,11 @@ export function getParchmentTexturePattern(){
   const tctx = tile.getContext('2d');
   const imgData = tctx.createImageData(96,96);
   for(let i=0;i<imgData.data.length;i+=4){
-    const v = 210 + Math.floor((Math.random()-0.5)*70);
+    // Seeded rather than random. The grain looks identical, but it makes the
+    // whole board bit-reproducible between page loads — and since this pattern
+    // is painted over the entire canvas, Math.random() here was previously
+    // enough on its own to make every pixel of every screenshot differ.
+    const v = 210 + Math.floor((seededRand(i)-0.5)*70);
     imgData.data[i] = v; imgData.data[i+1] = v-6; imgData.data[i+2] = v-18; imgData.data[i+3] = 12;
   }
   tctx.putImageData(imgData,0,0);
@@ -418,8 +422,14 @@ export function drawBuildingCluster(cx, cy, cellSize, seed){
 export function draw(){
   const debugPanel = document.getElementById('aiDebugPanel');
   if(debugPanel && debugPanel.style.display==='block') renderAiDebugPanel();
-  const flip = screenFlipActive();
+  // canvas.width/height are BITMAP pixels while ctx carries the devicePixelRatio
+  // scale, so clearing under the scaled transform covers dpr× the intended area.
+  // Harmless while the base transform is a pure scale; becomes a real bug the
+  // moment anything translates it. Clear in device space explicitly.
+  ctx.save();
+  ctx.setTransform(1,0,0,1,0,0);
   ctx.clearRect(0,0,canvas.width,canvas.height);
+  ctx.restore();
   const terrain = state.terrain;
 
   // base fill — road cells fill as open ground; Hill matches Open (elevation is
@@ -561,6 +571,13 @@ export function draw(){
   // road (not a short stub from the road's side) — a building with roads on
   // two sides then reads as one continuous path passing through it, rather
   // than two stubs that stop short of each other with a visible gap between.
+  // Set the stroke explicitly rather than inheriting whatever the road pass
+  // above happened to leave behind. Relying on that inheritance meant any new
+  // drawing pass inserted between the two silently restyled every one of these
+  // connectors, with nothing to indicate why.
+  ctx.strokeStyle = terrainColor('ROAD');
+  ctx.lineWidth = Math.max(3, CELL*0.16); // identical to the road pass above
+  ctx.lineCap = 'round';
   for(let y=0;y<ROWS;y++){
     for(let x=0;x<COLS;x++){
       if(terrain[y][x]!=='BUILDING') continue;
@@ -680,10 +697,12 @@ export function draw(){
 
   // drag-and-drop hover cell during deployment
   if(dragState && dragState.dragging && dragState.hoverCell){
+    ctx.save();
     ctx.fillStyle = 'rgba(184,147,79,0.5)';
     ctx.fillRect(dragState.hoverCell.x*CELL+2, sy(dragState.hoverCell.y)*CELL+2, CELL-4, CELL-4);
     ctx.strokeStyle = 'rgba(253,246,227,0.9)'; ctx.lineWidth=2;
     ctx.strokeRect(dragState.hoverCell.x*CELL+2, sy(dragState.hoverCell.y)*CELL+2, CELL-4, CELL-4);
+    ctx.restore(); // this pass used to leak lineWidth:2 into everything after it
   }
 
   // who's firing/fighting whom — fades out on its own after a couple of seconds
