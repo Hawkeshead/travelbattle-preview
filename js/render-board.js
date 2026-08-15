@@ -200,10 +200,23 @@ export function resetMapView(){
 export function clampMapPan(){
   const wrap = document.getElementById('boardWrap');
   const scaledW = canvas.offsetWidth * mapZoom, scaledH = canvas.offsetHeight * mapZoom;
-  const minX = Math.min(0, wrap.clientWidth - scaledW), maxX = 0;
-  const minY = Math.min(0, wrap.clientHeight - scaledH), maxY = 0;
-  mapPanX = Math.max(minX, Math.min(maxX, mapPanX));
-  mapPanY = Math.max(minY, Math.min(maxY, mapPanY));
+  // The canvas is flex-centred inside the wrap and scales from its own top-left
+  // (transform-origin:0 0), so its untransformed origin is NOT the wrap's
+  // origin — it sits `offsetLeft/offsetTop` in. Clamping as though it were flush
+  // left the far edge permanently out of reach: measured at 1280x720, the bottom
+  // 91px could not be scrolled to at any zoom above ~1.36x, which on a phone is
+  // more than a full row — a player's own back rank.
+  const offX = canvas.offsetLeft, offY = canvas.offsetTop;
+  // Visually the board spans [off + pan, off + pan + scaled]. To bring its far
+  // edge to the wrap's far edge: pan = wrapSize - scaled - off. To bring its
+  // near edge to the wrap's near edge: pan = -off. When the board is smaller
+  // than the wrap there is nothing to pan to, so it stays where flex centred it.
+  const limit = (off, wrapSize, scaled, pan) => {
+    if(scaled <= wrapSize) return 0;
+    return Math.max(wrapSize - scaled - off, Math.min(-off, pan));
+  };
+  mapPanX = limit(offX, wrap.clientWidth, scaledW, mapPanX);
+  mapPanY = limit(offY, wrap.clientHeight, scaledH, mapPanY);
 }
 
 export function applyMapTransform(){

@@ -80,9 +80,10 @@ test('a hotseat match starts and reaches deployment', async ({ page }) => {
   await expect(roster.locator('.roster-chip').first()).toBeVisible({ timeout: 10_000 });
 
   // The engine agrees we are in the deploy phase. Asserted through the UI
-  // rather than by reading game state: since the ES module conversion, `state`
-  // is module-scoped and deliberately not reachable from the page context.
-  // Testing what the player can see is the better contract anyway.
+  // rather than by reading game state — testing what the player can see is the
+  // better contract. (Game state IS reachable if a test needs it: an
+  // `await import('/js/data-core.js')` inside page.evaluate returns the live
+  // module instance. tests/hit-testing.spec.js uses that deliberately.)
   await expect(page.locator('#turnBadge')).toHaveText(/^Deploying:/);
 
   expect(errors, `errors during match start:\n${errors.join('\n')}`).toEqual([]);
