@@ -1,6 +1,7 @@
 import { CAMPAIGNS, SCENARIOS, SIDES, SIDE_LABEL, state } from './data-core.js';
 import { log } from './engine-state.js';
 import { beginBoardSetup, showModeSelect, ensureModeChoices } from './ui-menus.js';
+import { readScoped, writeScoped, removeScoped } from './storage.js';
 
 /* =========================================================
    CAMPAIGN MODE — chains Battles and Operations per the Hub's actual
@@ -8,27 +9,31 @@ import { beginBoardSetup, showModeSelect, ensureModeChoices } from './ui-menus.j
    reload (the safest way to guarantee clean state), campaign progress
    is persisted to localStorage and picked back up on the next load,
    rather than trying to hand-reset every field in memory.
+
+   The key is scoped per deployment — see js/storage.js. A preview build and
+   the live build share one origin on GitHub Pages, so without that scope they
+   share one save.
 ========================================================= */
 export const CAMPAIGN_STORAGE_KEY = 'tbCampaignProgress';
 export function saveCampaignProgress(){
-  if(!state.campaign){ localStorage.removeItem(CAMPAIGN_STORAGE_KEY); return; }
+  if(!state.campaign){ removeScoped(CAMPAIGN_STORAGE_KEY); return; }
   try {
-    localStorage.setItem(CAMPAIGN_STORAGE_KEY, JSON.stringify({
+    writeScoped(CAMPAIGN_STORAGE_KEY, JSON.stringify({
       campaignId: state.campaign.id,
       flowIndex: state.campaignFlowIndex,
       lastWinner: state.campaignLastWinner,
       record: state.campaignRecord,
       mode: state.mode, aiSide: state.aiSide, aiDifficulty: state.aiDifficulty
     }));
-  } catch(e){ /* storage unavailable — campaign just won't survive a reload, not fatal */ }
+  } catch(e){ /* serialisation failed — campaign just won't survive a reload, not fatal */ }
 }
 export function loadCampaignProgress(){
   try {
-    const raw = localStorage.getItem(CAMPAIGN_STORAGE_KEY);
+    const raw = readScoped(CAMPAIGN_STORAGE_KEY);
     return raw ? JSON.parse(raw) : null;
   } catch(e){ return null; }
 }
-export function clearCampaignProgress(){ try{ localStorage.removeItem(CAMPAIGN_STORAGE_KEY); }catch(e){} }
+export function clearCampaignProgress(){ removeScoped(CAMPAIGN_STORAGE_KEY); }
 
 export function showCampaignMenu(){
   document.getElementById('overlayTitle').textContent = 'Campaigns';
