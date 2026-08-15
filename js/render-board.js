@@ -124,12 +124,29 @@ export const ctx = canvas.getContext('2d');
 
 export function computeCellSize(){
   const wrap = document.getElementById('boardWrap');
+  // Read the wrap's real padding rather than assuming 16px. The mobile rules
+  // reserve an asymmetric gutter so the HUD buttons have somewhere to sit that
+  // isn't on top of the map, and that gutter has to come out of the space the
+  // board is allowed to use, or the board grows back underneath them.
+  const cs = getComputedStyle(wrap);
+  const padX = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
+  const padY = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
   const viewportW = document.documentElement.clientWidth || window.innerWidth;
-  const availW = Math.max(200, Math.min(wrap.clientWidth, viewportW) - 16);
-  const availH = Math.max(200, wrap.clientHeight - 16);
-  const byWidth = Math.floor(availW / COLS);
-  const byHeight = Math.floor(availH / ROWS);
-  return Math.max(22, Math.min(byWidth, byHeight, 68));
+  const availW = Math.max(120, Math.min(wrap.clientWidth, viewportW) - padX);
+  const availH = Math.max(120, wrap.clientHeight - padY);
+  // One square cell that fits BOTH axes.
+  //
+  // There is deliberately no lower clamp any more. The old Math.max(22, ...)
+  // floor is what made cells non-square on phones: on a 390pt screen the board
+  // wants an 18px cell, the floor forced 22, sizeCanvas then set the canvas to
+  // 440px wide inside a 374px box, and `canvas{max-width:100%}` squashed the
+  // used width while the inline height survived. Every unit rendered ~15%
+  // narrower than it was tall.
+  //
+  // Snapping to a whole device pixel keeps the grid crisp at fractional sizes.
+  const dpr = window.devicePixelRatio || 1;
+  const raw = Math.min(availW / COLS, availH / ROWS, 68);
+  return Math.max(6, Math.floor(raw * dpr) / dpr);
 }
 
 export function sizeCanvas(){
@@ -137,8 +154,10 @@ export function sizeCanvas(){
   const dpr = window.devicePixelRatio || 1;
   canvas.style.width = (COLS*CELL) + 'px';
   canvas.style.height = (ROWS*CELL) + 'px';
-  canvas.width = COLS*CELL*dpr;
-  canvas.height = ROWS*CELL*dpr;
+  // Rounded because CELL is now fractional — a non-integer backing store would
+  // be rounded by the browser anyway, and inconsistently.
+  canvas.width = Math.round(COLS*CELL*dpr);
+  canvas.height = Math.round(ROWS*CELL*dpr);
   ctx.setTransform(dpr,0,0,dpr,0,0);
   resetMapView(); // board dimensions just changed (new match, resize, mode switch) — any prior zoom/pan is stale
   draw();

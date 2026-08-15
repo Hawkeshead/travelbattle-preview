@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="mobile-web-app-capable" content="yes">
@@ -45,7 +45,13 @@
   html,body{margin:0;padding:0;background:var(--map-bg);color:var(--ink);font-family:'Inter',sans-serif;height:100%;overflow:hidden;}
   ::selection{background:var(--brass-dim);color:#fff;}
 
-  #app{display:flex;flex-direction:column;height:100vh;height:100dvh;}
+  /* Safe-area padding goes on #app, not #topBar. The status bar style is
+     black-translucent, so the OS draws white text over whatever is behind the
+     notch — that needs to be the dark board ground, not the paper-coloured top
+     bar. box-sizing:border-box is already global, so this comes out of the
+     100dvh rather than overflowing it. */
+  #app{display:flex;flex-direction:column;height:100vh;height:100dvh;
+       padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);}
 
   #topBar{
     display:flex;align-items:center;gap:8px;
@@ -57,7 +63,7 @@
     border:1px solid var(--brass-dim);letter-spacing:0.02em;background:var(--paper);white-space:nowrap;
   }
 
-  main{flex:1;display:flex;min-height:0;position:relative;}
+  main{flex:1;display:flex;min-height:0;min-width:0;position:relative;}
 
   #brigadeStatus{
     display:flex;gap:12px;font-family:'IBM Plex Mono',monospace;font-size:10px;flex-shrink:0;white-space:nowrap;
@@ -70,7 +76,11 @@
   #topBarSpacer{ flex:1; }
   #topBar button{ font-size:11.5px;padding:6px 10px; }
 
-  #boardWrap{flex:1;display:flex;align-items:center;justify-content:center;background:var(--map-bg);overflow:hidden;position:relative;padding:8px;}
+  /* The bottom padding is a reserved gutter for #hudIcons. computeCellSize()
+     subtracts the wrap's real padding, so the board can never grow underneath
+     the buttons. Landscape moves the gutter to the right edge, where there is
+     spare width and the board is height-limited instead. */
+  #boardWrap{flex:1 1 auto;min-width:0;min-height:0;display:flex;align-items:center;justify-content:center;background:var(--map-bg);overflow:hidden;position:relative;padding:8px 8px 58px;}
   /* touch-action:none keeps the browser's own page-pinch-zoom/scroll from firing when a
      gesture starts on the board — map-zoom.js (in render-board.js) handles pinch/pan itself,
      scoped to just this element, so the rest of the page still pinch-zooms normally. */
@@ -78,15 +88,26 @@
   canvas{image-rendering:crisp-edges;touch-action:manipulation;border-radius:2px;max-width:100%;height:auto;}
 
   /* Persistent icon buttons — Undo + Field Report — pinned to a corner, always reachable */
+  /* Sits in the reserved gutter below the board rather than on top of it.
+     Previously absolute against <main>, which put it over the map's top-right
+     corner — permanently covering terrain the player needs to see. */
   #hudIcons{
-    position:absolute;top:8px;right:8px;z-index:20;display:flex;flex-direction:column;gap:6px;
+    position:absolute;top:auto;bottom:7px;right:8px;left:auto;
+    z-index:20;display:flex;flex-direction:row;gap:8px;
   }
   #hudIcons button{
-    width:38px;height:38px;border-radius:50%;font-size:18px;padding:0;
+    width:44px;height:44px;border-radius:50%;font-size:19px;padding:0;
     display:flex;align-items:center;justify-content:center;
     background:linear-gradient(180deg, var(--panel), var(--panel-2));border:1px solid var(--brass-dim);box-shadow:0 2px 6px rgba(0,0,0,0.3);
   }
   #hudIcons button:hover:not(:disabled){background:linear-gradient(180deg, var(--panel-2), var(--panel-3));}
+
+  /* Landscape has spare width and is height-limited, so the gutter moves to
+     the side and the buttons stack vertically again. */
+  @media (orientation:landscape){
+    #boardWrap{padding:8px 58px 8px 8px;}
+    #hudIcons{top:50%;bottom:auto;right:7px;transform:translateY(-50%);flex-direction:column;}
+  }
 
   /* Deploy-only persistent sidebar */
   #sidebar{
@@ -284,12 +305,31 @@
 
   @media (max-width:900px) and (orientation:portrait){
     main{flex-direction:column;overflow-y:auto;-webkit-overflow-scrolling:touch;}
-    #boardWrap{flex:none;width:100%;max-height:48vh;padding:8px;}
+    /* Height derived from the viewport WIDTH, not from the canvas.
+       A 20-wide board is exactly COLS/ROWS times as wide as it is tall, and in
+       portrait the width is always the binding constraint — so this gives the
+       wrap a definite height without asking the canvas how tall it is, which is
+       what made computeCellSize() circular.
+
+       max-height:48vh is deliberately gone. It never bound in standard mode
+       (flex:none made the wrap content-sized), and in Grand Strategy it CLIPPED
+       the board: a 440px canvas inside a 405px wrap with overflow:hidden cut off
+       51px of playable map, reachable only by dragging. The 66% cap keeps the
+       roster reachable on short phones. */
+    #boardWrap{flex:0 1 auto;width:100%;min-height:0;
+      height:calc((100vw - 12px) * var(--board-rows,10) / 20 + 62px);max-height:66%;
+      padding:6px 6px 56px;}
+    /* flex:1 1 0 rather than flex-shrink:0 — this is what claims the leftover
+       space that was previously showing through as ~40% dead board-coloured
+       screen in deployment and ~61% in battle. */
     #sidebar{
-      position:static;width:100%;flex-shrink:0;
+      position:static;width:100%;flex:1 1 0;min-height:0;
       border-left:none;border-top:2px solid var(--brass-dim);
       box-shadow:none;
     }
+    #rosterPanel{min-height:0;}
+    /* The sidebar now has room, so deployment chips can be a real tap target. */
+    .roster-chip{min-height:44px;}
     #topBar{font-size:11px;}
     #brigadeStatus{flex-wrap:wrap;gap:5px 14px;font-size:9.5px;}
     #unitOverlayPanel{ bottom:6px;width:200px;max-width:56vw;max-height:50vh; }
@@ -297,13 +337,30 @@
       border-left:none;border-top:2px solid var(--brass-dim);transform:translateY(100%); }
     #logOverlay.show #logOverlayPanel{ transform:translateY(0); }
   }
+  /* Narrow phones: the top bar was taking 91px of an 844pt screen across three
+     wrapped rows. The "(0/3 broken)" text is redundant with the pips, which are
+     already tinted per side and hollow out when a brigade breaks. Dropping the
+     bare text nodes lets it fit on one row — and buys End Move a 40px target,
+     since it is the most-tapped control in the game. */
+  @media (max-width:430px){
+    #topBar{flex-wrap:nowrap;gap:6px;padding:3px 8px;}
+    #turnBadge{font-size:10px;padding:3px 6px;max-width:42vw;overflow:hidden;text-overflow:ellipsis;}
+    #brigadeStatus{font-size:0;gap:0 10px;flex-shrink:0;flex-wrap:nowrap;}
+    #brigadeStatus .side-status{gap:3px;}
+    #brigadeStatus .pip{width:9px;height:9px;}
+    #topBar button{min-height:40px;padding:0 12px;font-size:12px;}
+  }
   /* Short landscape viewports (phone chrome eating vertical space): compact the chrome */
   @media (max-height:430px){
-    #topBar{padding:3px 8px;}
+    #topBar{padding:2px 8px;}
     #turnBadge{font-size:10px;padding:3px 6px;}
     #brigadeStatus{font-size:9px;}
+    #topBar button{min-height:34px;padding:0 10px;}
+    #boardWrap{padding:6px 52px 6px 6px;}
     #sidebar{width:210px;}
-    #hudIcons button{width:32px;height:32px;font-size:15px;}
+    /* 40 rather than 32: landscape is constrained horizontally, not vertically,
+       and the side gutter has room for it. */
+    #hudIcons button{width:40px;height:40px;font-size:16px;}
   }
   #sidebarToggle{display:none;}
 </style>
@@ -346,12 +403,17 @@
     <div id="boardWrap">
       <canvas id="board" width="900" height="900"></canvas>
       <div id="diceOverlay"><div class="dice-panel"><div class="dice-groups"></div><div id="diceLegend" class="dice-legend" style="display:none;"></div><div class="dice-result"></div><button id="diceRollBtn" class="primary" style="display:none;margin-top:8px;">Roll</button></div></div>
-    </div>
 
-    <div id="hudIcons">
-      <button id="undoBtnBattle" title="Undo" disabled>&#8634;</button>
-      <button id="resetViewBtn" title="Reset View">&#9974;</button>
-      <button id="logIconBtn" title="Field Report">&#9776;</button>
+      <!-- Inside #boardWrap, not a sibling of it. #boardWrap is position:relative
+           and reserves a padding gutter for these, so they sit beside the board
+           rather than over it. As a sibling of <main> they anchored to the whole
+           main area, which during deployment extends past the board into the
+           roster — putting them on the map. -->
+      <div id="hudIcons">
+        <button id="undoBtnBattle" title="Undo" disabled>&#8634;</button>
+        <button id="resetViewBtn" title="Reset View">&#9974;</button>
+        <button id="logIconBtn" title="Field Report">&#9776;</button>
+      </div>
     </div>
 
     <div id="sidebar">

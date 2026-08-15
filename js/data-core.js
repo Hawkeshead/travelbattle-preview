@@ -73,6 +73,13 @@ export let CELL = 68; // recomputed responsively at runtime, see computeCellSize
 export function setBoardMode(mode){
   state.boardMode = mode;
   ROWS = (mode === 'grand') ? HALF_COLS*2 : HALF_COLS;
+  // Published to CSS so the portrait layout can derive the board's height from
+  // the viewport WIDTH. That matters: computeCellSize() reads the wrap's height
+  // while the wrap is sized by the canvas, which is circular. Giving the wrap a
+  // definite height that doesn't depend on the canvas breaks the loop.
+  if(typeof document !== 'undefined'){
+    document.documentElement.style.setProperty('--board-rows', String(ROWS));
+  }
 }
 
 // Board A — exact terrain from Matthew's annotated spreadsheet (Aug 2026).
