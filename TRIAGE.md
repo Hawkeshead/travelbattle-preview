@@ -289,6 +289,35 @@ Guarded by `test/scenarios.test.js`.
 
 ---
 
+### H8. The Hard AI may never close to contact — observed, not root-caused
+
+**Where:** `js/ai-strategy.js` → `aiDecideAndExecuteMove`, `updateOperationalPlan`
+
+Over roughly 200 phases of a full vs-AI match on a standard board, the AI
+shuffled its units inside its own back rows — logging advances to (14,0),
+(15,1), (13,0) — and never crossed the board. Zero casualties on either side.
+No errors, no stalls: it takes its turn, logs sensible-looking moves, and ends
+the phase. It simply never arrives.
+
+If this reproduces generally it is the most serious gameplay issue in the list,
+because vs-AI is the primary mode and an opponent that never attacks makes it
+pointless. It is filed as HIGH for that reason, not because the cause is known.
+
+**Explicitly NOT verified.** Unlike every other item here, this is a single
+observed run, not a reproduced code path. It could be a genuine bug in the
+movement scoring, an interaction with H4 (the Column check is inverted) or L14
+(five of ten plan types are unreachable, and the plan type never reaches
+movement scoring at all), or an artifact of that particular board and roster.
+
+Before treating it as a bug, reproduce it: run several vs-AI matches on
+different boards at Hard, log each side's mean distance to the nearest enemy
+per turn, and confirm it does not fall. If it does fall on some boards, the
+question becomes which ones and why — not whether the AI moves.
+
+Predates the visual work: `js/ai-strategy.js` is untouched by this branch.
+
+---
+
 ## MEDIUM
 
 | # | Finding | Where |
@@ -347,7 +376,7 @@ Fix it when audio is plugged back in and these files become modules: import
 | L11 | Stale comment states both boards have no HILL squares and asks for that to be flagged. They now have 21 and 11 respectively, and hills drive two real rules (defender tie-win, overhead artillery fire). | `js/data-core.js` → `BOARD_A_TERRAIN`, `BOARD_B_TERRAIN` |
 | L12 | Three orphaned files: `js/audio-catalog.js`, `js/audio-hooks.js`, `js/audio-manager.js` remain on disk after the audio system was unplugged in `9ea94c2`, referenced by nothing. They were deliberately left untouched by the ES module conversion, so reconnecting them means converting them too — adding `export`/`import` and moving their top-level listeners into an init function called from `boot.js`. | `js/` |
 | L13 | Two authored Operations, `op-barba-del-puerco` and `op-frischermont`, exist in `scenarios.json` with full objectives but are referenced by no campaign branch. They are reachable only from the standalone Operations menu. | `data/campaigns.json` |
-| L14 | Five of the ten declared AI plan types can never be produced by `updateOperationalPlan`, though `assignBrigadeMissions` and `missionMoveBonus` both have live branches for them. | `js/ai-strategy.js` → `OPERATIONAL_PLAN_TYPES`, `updateOperationalPlan` |
+| L14 | Five of the ten declared AI plan types can never be produced by `updateOperationalPlan`, though `assignBrigadeMissions` has live branches for two of them. `missionMoveBonus` takes the plan but never switches on `plan.type` — it reads `plan.targetBrigadeId` only, so the plan type does not reach movement scoring at all. | `js/ai-strategy.js` → `OPERATIONAL_PLAN_TYPES`, `updateOperationalPlan` |
 | L15 | `toggleUnitBio` is assigned to `window` so the inline `onclick` injected via `innerHTML` can still reach it after modularization. The tidier fix is to attach the handler with `addEventListener` right after the `innerHTML` assignment and drop the global entirely. Deferred because it is a behaviour change, and the refactor's contract was to preserve behaviour exactly. | `js/ui-battle.js` → `toggleUnitBio`, `renderUnitInfo` |
 | L16 | The remaining `document.getElementById('modeChoices')` call sites still fetch the element directly rather than through `ensureModeChoices()`. There are five files, not the two originally listed: `js/ui-menus.js`, `js/engine-objectives.js`, `js/engine-rules.js`, `js/ui-battle.js` and `js/campaign.js`. They are safe today because every path that reaches them has already passed through `showModeSelect`, but it is the same pattern that caused F1. Worth making uniform next time that code is touched. | `js/ui-menus.js`, `js/engine-objectives.js` |
 

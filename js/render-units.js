@@ -233,10 +233,17 @@ export function drawUnit(u, off){
   // ring vanishes into the ground, and a dark one merges with the dark faction
   // colours. A ring has room for both — see drawSelectionRing.
   //
+  // Selection is drawn as a ring around the SQUARE, not as a recolour of the
+  // marker's own outline. The outline can't carry it: on light paper a light
+  // ring vanishes into the ground, and a dark one merges with the dark faction
+  // colours. A ring has room for both — see drawSelectionRing.
+  //
   // Drawn HERE, above the Brigadier branch, because that branch returns early
   // for any Brigadier with a portrait — which is all six of them. Below it, the
   // ring never drew for the three most important pieces on each side, and their
-  // selection fell back to a pale stroke measuring under 2:1.
+  // selection fell back to a pale stroke measuring under 2:1. This is the ONLY
+  // call in this function; moving it up here is what makes it reachable for
+  // Brigadiers, so do not re-add one after the branch.
   if(isSel) drawSelectionRing(cx, cy);
 
   // Brigadier: portrait photo instead of a drawn shape (falls back to the star below if unmatched).
@@ -262,12 +269,6 @@ export function drawUnit(u, off){
   // below), not here. Kept that way deliberately: the historical portraits are a
   // nice touch on selection, but on the board the dot/chevron silhouette is what
   // actually reads at a glance, especially once units are stacked or mid-formation.
-
-  // Selection is drawn as a ring around the SQUARE, not as a recolour of the
-  // marker's own outline. The outline can't carry it: on light paper a light
-  // ring vanishes into the ground, and a dark one merges with the dark faction
-  // colours. A ring has room for both — see drawSelectionRing.
-  if(isSel) drawSelectionRing(cx, cy);
 
   ctx.save();
   ctx.translate(cx,cy);
