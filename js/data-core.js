@@ -1,3 +1,4 @@
+import { FACTION_COLOR } from './palette.js';
 /* =========================================================
    DATA LOADER
    Game content (unit archive, narration text, campaigns, scenarios,
@@ -211,7 +212,13 @@ export function buildExcludedRoadEdgeSetGrand(quadrants){
 }
 export const SIDES = { RED: 'red', BLUE: 'blue' };
 export const SIDE_LABEL = { red: 'Britain', blue: 'France' };
-export const SIDE_COLOR = { red: '#a3403a', blue: '#2e4566' };
+// Deeper and more saturated than the old brick/slate: carmine and indigo, so the
+// pieces read as ink on the map rather than as tinted terrain. Chosen together
+// with the terrain palette in render-board.js — the pair has to stay separable
+// from each other AND from all six terrains, including under red-green colour
+// vision deficiency, which the previous values failed badly (a red unit on open
+// ground was ΔE 3.3 to a protanope, i.e. effectively invisible).
+export const SIDE_COLOR = FACTION_COLOR; // re-exported so existing importers are untouched
 export const SIDE_COLOR_DIM = { red: '#5c2825', blue: '#1c2a3d' };
 
 export const UNIT_TYPES = TB_DATA.unitTypes.unitTypes;

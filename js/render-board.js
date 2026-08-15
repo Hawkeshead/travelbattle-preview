@@ -1,3 +1,4 @@
+import { TERRAIN_PALETTE } from './palette.js';
 import { CELL, COLS, HALF_COLS, ROWS, SIDES, SIDE_LABEL, setCell, state } from './data-core.js';
 import { inBounds, neighbors8, unitsAt } from './engine-rules.js';
 import { log, logReplay } from './engine-state.js';
@@ -253,8 +254,46 @@ canvas.addEventListener('pointerup', mapPointerEnd);
 canvas.addEventListener('pointercancel', mapPointerEnd);
 canvas.addEventListener('dblclick', resetMapView); // quick reset for anyone who finds pinch fiddly
 
+/* =========================================================
+   TERRAIN PALETTE
+
+   The board used to be light marks on a dark field — contours, cottage walls,
+   roads and the seam were all lighter than the ground. An aged campaign map is
+   the other way round: dark marks on light paper. Inverting that one
+   relationship is what lets the battlefield belong to the same world as the
+   parchment-and-brass UI around it, instead of being a dark rectangle sitting
+   on top of it.
+
+   It also fixes a real legibility failure. Measured against the old palette,
+   a red unit on Open ground sat at contrast ratio 1.46, and under protanopia
+   (red-green colour blindness, ~1 in 12 men) the perceptual difference was
+   ΔE 3.3 — around the threshold where two colours are *just* distinguishable
+   side by side, for small scattered dots that need roughly ΔE 11 to be found
+   at all. Red units were effectively invisible on 66% of the board. Blue on
+   Open was worse in one respect: contrast ratio 1.03, identical luminance,
+   separated only by a hairline outline.
+
+   The constraint that produced these values: for a red unit at L* 34 to reach
+   contrast 2.5, terrain luminance has to be at least L* 60. That forces every
+   terrain into a narrow light band, which means terrain can no longer be told
+   apart by lightness — so it is told apart by hue and, crucially, by the shape
+   cues each type already draws (hill contour and chevrons, plough furrows,
+   woods canopies, cottage glyphs). Those glyphs are now load-bearing for
+   accessibility rather than decoration: three terrain pairs are within ΔE 2 of
+   each other under deuteranopia and rest entirely on their shapes.
+
+   Worst case across all twelve unit/terrain pairs went from contrast 1.03 to
+   2.98, and protanope ΔE from 3.3 to 30.9.
+
+   This object is the single source of truth. The --map-* CSS custom properties
+   that used to shadow it were read by nothing and had already drifted (--map-hill
+   said #556b41 while the board drew #5a5636, and PLOUGHED_FIELD had no token at
+   all), so they have been removed rather than left as a trap.
+========================================================= */
+// Values live in js/palette.js so the test suite can import them without a DOM.
+
 export function terrainColor(key){
-  return { OPEN: '#3c4a34', FIELD:'#8a7d3f', PLOUGHED_FIELD:'#b89a3f', ROAD:'#8a7350', WOODS:'#26361f', BUILDING:'#6b5847', HILL:'#5a5636' }[key];
+  return TERRAIN_PALETTE[key];
 }
 
 // A faint, warm paper-grain texture, generated once and reused as a repeating
@@ -290,7 +329,7 @@ export function drawHillGlyph(cx, cy, cell){
   ctx.save();
   ctx.translate(cx, cy);
   ctx.globalAlpha = 0.5;
-  ctx.strokeStyle = '#e9e4d6';
+  ctx.strokeStyle = '#6b5334';
   ctx.lineWidth = Math.max(1, cell*0.035);
   ctx.lineJoin = 'round';
   const w = cell*0.34, h = cell*0.22;
@@ -421,6 +460,9 @@ export function drawBuildingCluster(cx, cy, cellSize, seed){
     const w = cellSize*0.30*scale, hWall = cellSize*0.20*scale, hRoof = cellSize*0.18*scale;
     ctx.save();
     ctx.translate(px, py);
+    // Cottage walls stay light. On the old dark board they were the loudest
+    // thing in a building cell; on light paper they read correctly as
+    // whitewashed walls under a dark roof, which is the payoff of inverting.
     ctx.fillStyle = '#e9e4d6';
     ctx.globalAlpha = 0.9;
     ctx.fillRect(-w*0.55, -hWall*0.05, w*1.1, hWall*1.05);
@@ -618,7 +660,7 @@ export function draw(){
   // border traced around the outer edge of each connected hill mass, not
   // per-tile, so a cluster reads as one landform (matches the real boards).
   const hillRegions = findConnectedRegions(terrain, 'HILL');
-  ctx.strokeStyle = 'rgba(176,172,156,0.95)';
+  ctx.strokeStyle = 'rgba(94,72,44,0.75)';
   ctx.lineWidth = Math.max(2, CELL*0.09);
   ctx.lineCap = 'round';
   for(const region of hillRegions){
@@ -681,13 +723,13 @@ export function draw(){
   }
 
   // grid
-  ctx.strokeStyle = 'rgba(184,147,79,0.18)';
+  ctx.strokeStyle = 'rgba(90,72,45,0.16)';
   ctx.lineWidth = 1;
   for(let x=0;x<=COLS;x++){ ctx.beginPath(); ctx.moveTo(x*CELL,0); ctx.lineTo(x*CELL,ROWS*CELL); ctx.stroke(); }
   for(let y=0;y<=ROWS;y++){ ctx.beginPath(); ctx.moveTo(0,y*CELL); ctx.lineTo(COLS*CELL,y*CELL); ctx.stroke(); }
 
   // seam between the two physical boards
-  ctx.strokeStyle = 'rgba(233,228,214,0.35)';
+  ctx.strokeStyle = 'rgba(74,58,38,0.45)';
   ctx.lineWidth = 2;
   ctx.setLineDash([6,4]);
   ctx.beginPath(); ctx.moveTo(HALF_COLS*CELL,0); ctx.lineTo(HALF_COLS*CELL,ROWS*CELL); ctx.stroke();
@@ -709,7 +751,7 @@ export function draw(){
   // movement / target highlights
   if(highlightCells && highlightCells.length){
     for(const c of highlightCells){
-      ctx.fillStyle = c.kind==='move' ? 'rgba(184,147,79,0.35)' : c.kind==='charge' ? 'rgba(224,110,30,0.5)' : 'rgba(181,69,63,0.4)';
+      ctx.fillStyle = c.kind==='move' ? 'rgba(120,90,40,0.30)' : c.kind==='charge' ? 'rgba(224,110,30,0.5)' : 'rgba(181,69,63,0.4)';
       ctx.fillRect(c.x*CELL+3, sy(c.y)*CELL+3, CELL-6, CELL-6);
     }
   }
@@ -774,7 +816,7 @@ export function draw(){
     const vp = getUnitVisualPos(u);
     const cx = vp.x*CELL+CELL/2, cy = sy(vp.y)*CELL+CELL/2;
     ctx.save();
-    ctx.fillStyle = '#f4f1e8';
+    ctx.fillStyle = '#8a8274';
     [[-0.22,-0.30,0.16],[0.10,-0.36,0.13],[0.28,-0.18,0.11]].forEach(([ox,oy,r])=>{
       ctx.globalAlpha = 0.45;
       ctx.beginPath(); ctx.arc(cx+ox*CELL, cy+oy*CELL, r*CELL, 0, Math.PI*2); ctx.fill();
@@ -798,7 +840,7 @@ export function draw(){
       const smokeT = (elapsed - DEATH_SKULL_MS) / DEATH_SMOKE_MS; // 0..1
       const fade = 1 - smokeT;
       ctx.save();
-      ctx.fillStyle = '#d8d4c8';
+      ctx.fillStyle = '#7d7568';
       [[-0.15,-0.1,0.18],[0.15,-0.15,0.15],[0,0.05,0.20]].forEach(([ox,oy,r])=>{
         ctx.globalAlpha = 0.4*fade;
         const drift = smokeT*0.25;
@@ -815,7 +857,7 @@ export function draw(){
   ctx.fillRect(0, 0, vw, vh);
   const vignette = ctx.createRadialGradient(vw/2, vh/2, Math.min(vw,vh)*0.35, vw/2, vh/2, Math.hypot(vw,vh)*0.62);
   vignette.addColorStop(0, 'rgba(0,0,0,0)');
-  vignette.addColorStop(1, 'rgba(10,8,4,0.30)');
+  vignette.addColorStop(1, 'rgba(74,54,32,0.18)');
   ctx.fillStyle = vignette;
   ctx.fillRect(0, 0, vw, vh);
 }

@@ -11,14 +11,17 @@
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600;700&family=Cinzel:wght@600;700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
   :root{
-    --map-bg:#2a2f22;
-    --map-cell:#3c4a34;
-    --map-cell-alt:#3f4e37;
-    --map-road:#8a7350;
-    --map-woods:#26361f;
-    --map-building:#6b5847;
-    --map-hill:#556b41;
-    --map-field:#8a7d3f;
+    /* The surround the board sits on. Not the board itself — the terrain
+       palette lives in js/render-board.js, which is the single source of
+       truth for it. The --map-cell/-road/-woods/-building/-hill/-field
+       tokens that used to sit here were read by nothing, and two of them had
+       already drifted out of sync with what the board actually drew, so they
+       have been removed rather than left as a trap.
+
+       This value reads as a table the chart is lying on: light enough to
+       belong to the parchment world, dark enough that the map still reads as
+       an object placed on it. The old near-black made the board a hole. */
+    --map-bg:#6b5f43;
 
     --bg:#e9dfc4;
     --paper:#e2d6b3;
@@ -84,7 +87,18 @@
   /* touch-action:none keeps the browser's own page-pinch-zoom/scroll from firing when a
      gesture starts on the board — map-zoom.js (in render-board.js) handles pinch/pan itself,
      scoped to just this element, so the rest of the page still pinch-zooms normally. */
-  #board{transform-origin:0 0;touch-action:none;}
+  /* The board is given an edge with box-shadow rather than border or padding.
+     That is deliberate and load-bearing: the click handler derives one cell as
+     rect.width/COLS, and box-sizing is border-box globally — so a border or
+     padding on #board would shrink the content box while the bounding rect
+     stayed the same size, and every tap would drift, worse toward the edges,
+     with nothing visibly wrong. box-shadow paints outside the box and changes
+     no geometry at all.
+
+     Three layers, reading outward: a fine ink rule, a pale mat, and a soft
+     drop shadow so the chart sits on the table rather than being a hole in it. */
+  #board{transform-origin:0 0;touch-action:none;
+    box-shadow:0 0 0 1px #6b5334, 0 0 0 4px #e8dcc0, 0 3px 10px rgba(30,22,10,0.35);}
   canvas{image-rendering:crisp-edges;touch-action:manipulation;border-radius:2px;max-width:100%;height:auto;}
 
   /* Persistent icon buttons — Undo + Field Report — pinned to a corner, always reachable */
