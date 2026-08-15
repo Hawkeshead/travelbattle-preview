@@ -18,6 +18,10 @@ export function startBattle(){
   state.turn = Math.random()<0.5 ? SIDES.RED : SIDES.BLUE;
   log(`Roll for initiative: ${SIDE_LABEL[state.turn]} moves first.`, 'system');
   document.getElementById('sidebar').style.display='none';
+  // Tells the layout the roster is gone. Without it, portrait battle leaves the
+  // space the sidebar was using unclaimed — measured at 390x844, 545px (65% of
+  // the screen) of empty ground below the board.
+  document.getElementById('app').classList.add('in-battle');
   document.getElementById('unitOverlay').classList.remove('hidden');
   document.getElementById('unitOverlay').classList.remove('show');
   state._aiPlan = { red:null, blue:null };

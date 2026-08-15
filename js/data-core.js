@@ -219,7 +219,11 @@ export const SIDE_LABEL = { red: 'Britain', blue: 'France' };
 // vision deficiency, which the previous values failed badly (a red unit on open
 // ground was ΔE 3.3 to a protanope, i.e. effectively invisible).
 export const SIDE_COLOR = FACTION_COLOR; // re-exported so existing importers are untouched
-export const SIDE_COLOR_DIM = { red: '#5c2825', blue: '#1c2a3d' };
+// Derived from FACTION_COLOR rather than hand-written, which is how the old
+// values ended up as a brick/slate pair belonging to colours the board no
+// longer uses. Nothing reads this today; keeping it correct costs nothing and
+// stops the next person picking up a stale derivative.
+export const SIDE_COLOR_DIM = { red: '#4c1311', blue: '#12172f' };
 
 export const UNIT_TYPES = TB_DATA.unitTypes.unitTypes;
 

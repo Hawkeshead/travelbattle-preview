@@ -45,7 +45,13 @@ export const TERRAIN_PALETTE = {
   WOODS:          '#98aa82', // light sage wash, so the dark canopy clusters finally read as tree crowns
   BUILDING:       '#c08e72', // weathered clay tile, under light cottage walls
   ROAD:           '#e6c7a8', // pale buff track — lighter than open ground, as on period maps
-  FIELD:          '#bdab7b', // defined for completeness; no board layout actually uses it
+  // Defined in the terrain table but used by no board layout, so it is never
+  // seen in play. Left close to the others deliberately: there is no room for a
+  // seventh distinct colour in the narrow light band the unit-contrast floor
+  // allows, and spending that room on a terrain nobody can reach would cost a
+  // terrain everybody can. If a board ever does use FIELD, it needs a glyph of
+  // its own, not a new colour.
+  FIELD:          '#bdab7b',
 };
 
 // Carmine and indigo rather than the old brick and slate: deep and saturated,
@@ -53,6 +59,23 @@ export const TERRAIN_PALETTE = {
 // chroma is reserved for these two — nothing on the board is allowed to be
 // more saturated than the things you are trying to find.
 export const FACTION_COLOR = { red: '#8e2421', blue: '#232d59' };
+
+/* ---- the marks that make a unit findable, whatever it stands on ----
+
+   These are not decoration; they are the reason a piece is visible at all, and
+   they have to work against every surface the board can draw underneath them —
+   pale open ground at L* 74 AND the dark tree canopies at L* 27. No single
+   colour spans that, so the marker gets a two-tone casing: a pale rim laid
+   under a dark outline. Whichever way the ground goes, one of the two
+   separates the piece from it.
+
+   Selection is a ring around the square rather than a recolour of the marker's
+   outline, for the same reason — and because the ring also has to stay
+   distinct from the two faction colours, which a dark outline would not. */
+export const MARKER_CASING  = 'rgba(244,238,220,0.92)'; // pale rim, reads on dark canopy
+export const MARKER_OUTLINE = 'rgba(28,20,10,0.55)';    // dark edge, reads on pale ground
+export const SELECT_RING    = '#d1a64e';                // brass: 3.8:1 on red, 5.8:1 on blue
+export const SELECT_CASING  = '#2e2415';                // ink: >=5.3:1 on every terrain
 
 // Tree canopy shades. Shared, because concealed units are veiled with the same
 // foliage that hides them — a unit in the woods should read as being behind the

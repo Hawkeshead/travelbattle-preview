@@ -238,15 +238,25 @@ test('every terrain colour is distinguishable from every other terrain colour', 
    really is far apart once rendered, so the exemption cannot be used to wave
    through a pair that is genuinely indistinguishable.
 ========================================================================= */
+// There are two different reasons a pair may be excused, and they need
+// different follow-up checks. Conflating them let a pair pass test 3 for years
+// on the strength of a deployment tint that happened to push two fills apart.
+//
+//   'decorated'   — the renderer separates them with drawn detail. That claim
+//                   IS checkable, and test 3 checks it: the pair must be plainly
+//                   different once actually rendered.
+//   'unreachable' — the pair cannot occur in play at all. Demanding rendered
+//                   separation of a terrain no board contains measures nothing;
+//                   what matters is that it STAYS unreachable, which test 3b
+//                   asserts against the shipped board data instead.
 const DECORATED_PAIRS = [
   // Woods is overpainted with dark canopy clusters and Hill is traced with a
   // rocky contour, so their fills are allowed to be close.
   // Palette dE under deuteranopia today: 0.79.
-  { a: 'WOODS', b: 'HILL', reason: 'canopy clusters vs rocky contour' },
-  // FIELD is defined in the terrain table but no board layout uses it, so a
-  // collision with PLOUGHED_FIELD cannot be seen in play.
+  { a: 'WOODS', b: 'HILL', reason: 'canopy clusters vs rocky contour', kind: 'decorated' },
+  // FIELD is defined in the terrain table but no board layout uses it.
   // Palette dE under protanopia today: 1.41.
-  { a: 'FIELD', b: 'PLOUGHED_FIELD', reason: 'FIELD is unreachable on every shipped board' },
+  { a: 'FIELD', b: 'PLOUGHED_FIELD', reason: 'FIELD is unreachable on every shipped board', kind: 'unreachable' },
 ];
 
 const isDecorated = (p) =>
@@ -277,7 +287,7 @@ for (const vision of ['protanopia', 'deuteranopia', 'tritanopia']) {
 ========================================================================= */
 test('terrain pairs excused on grounds of decoration really are separated once drawn', async ({ page }) => {
   const rendered = await sampleRenderedTerrain(page);
-  for (const pair of DECORATED_PAIRS) {
+  for (const pair of DECORATED_PAIRS.filter((p) => p.kind === 'decorated')) {
     const a = rendered[pair.a], b = rendered[pair.b];
     if (!a || !b) continue; // terrain type removed from the game
     const separation = rgbDistance(a.sampled, b.sampled);
@@ -287,6 +297,30 @@ test('terrain pairs excused on grounds of decoration really are separated once d
       `${pair.a} and ${pair.b} are excused from the colour check because of "${pair.reason}", ` +
       'but they now look the same once drawn. Either restore the decoration or move the fills apart.'
     ).toBeGreaterThan(40);
+  }
+});
+
+test('terrain pairs excused as unreachable really are absent from every board', async ({ page }) => {
+  // The other half of the exemption. A pair waved through because it "cannot be
+  // seen in play" is only safe for as long as that stays true — the moment a
+  // board layout uses the terrain, the collision becomes real and this fails.
+  await page.goto('/'); // needed for a base URL — a relative fetch on about:blank has nothing to resolve against
+  const layouts = await page.evaluate(async () => {
+    const res = await fetch('data/terrain-layouts.json');
+    return res.json();
+  });
+  const used = new Set();
+  for (const grid of [layouts.boardATerrain, layouts.boardBTerrain]) {
+    for (const row of grid) for (const cell of row) used.add(cell);
+  }
+  for (const pair of DECORATED_PAIRS.filter((p) => p.kind === 'unreachable')) {
+    // Whichever of the two is the unreachable one must still be unreachable.
+    const offenders = [pair.a, pair.b].filter((t) => used.has(t) && t === 'FIELD');
+    expect(
+      offenders,
+      `${offenders.join(', ')} now appears on a shipped board, so "${pair.reason}" no longer ` +
+      `holds and the ${pair.a}/${pair.b} collision is real. Give it a distinct fill or a glyph.`
+    ).toEqual([]);
   }
 });
 

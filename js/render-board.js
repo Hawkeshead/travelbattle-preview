@@ -1,4 +1,4 @@
-import { CANOPY, TERRAIN_PALETTE } from './palette.js';
+import { BOARD_INK, CANOPY, FACTION_COLOR, TERRAIN_PALETTE } from './palette.js';
 import { CELL, COLS, HALF_COLS, ROWS, SIDES, SIDE_LABEL, setCell, state } from './data-core.js';
 import { inBounds, neighbors8, unitsAt } from './engine-rules.js';
 import { log, logReplay } from './engine-state.js';
@@ -228,7 +228,7 @@ export function drawBoardSeam(at, length, across){
   ctx.fillStyle = g;
   ctx.fillRect(at - w*3, 0, w*6, length);
   // the crease itself, broken the way a folded sheet actually creases
-  ctx.strokeStyle = 'rgba(74,58,38,0.45)';
+  ctx.strokeStyle = BOARD_INK.seam;
   ctx.lineWidth = Math.max(1, CELL*0.028);
   ctx.setLineDash([CELL*0.22, CELL*0.16]);
   ctx.beginPath(); ctx.moveTo(at, 0); ctx.lineTo(at, length); ctx.stroke();
@@ -398,6 +398,17 @@ canvas.addEventListener('dblclick', resetMapView); // quick reset for anyone who
 ========================================================= */
 // Values live in js/palette.js so the test suite can import them without a DOM.
 
+// '#rrggbb' + alpha -> 'rgba(...)'. Lets the deployment tints and target
+// highlights be DERIVED from the faction colours rather than being a second,
+// hand-written copy of them — they were still the pre-inversion brick and slate
+// after the palette changed, so the zone you were deploying into no longer
+// matched the pieces you were putting in it.
+export function hexA(hex, a){
+  const h = hex.replace('#','');
+  const [r,g,b] = [0,2,4].map(i=>parseInt(h.slice(i,i+2),16));
+  return `rgba(${r},${g},${b},${a})`;
+}
+
 export function terrainColor(key){
   return TERRAIN_PALETTE[key];
 }
@@ -428,22 +439,27 @@ export function getParchmentTexturePattern(){
 // Small hand-drawn map-symbol glyphs, in the ink/brass palette, standing in
 // for the old emoji icons (which render inconsistently across platforms and
 // read as a placeholder rather than a deliberate mark on an aged map).
-export function drawHillGlyph(cx, cy, cell){
+export function drawHillGlyph(cx, cy, cell, seed){
   // A soft double-peak contour, low-opacity — Hill already carries its own
   // fill colour and a rocky border around the whole landform, so this is a
   // light accent rather than the primary way hills read.
   ctx.save();
   ctx.translate(cx, cy);
   ctx.globalAlpha = 0.5;
-  ctx.strokeStyle = '#6b5334';
+  ctx.strokeStyle = BOARD_INK.hillGlyph;
   ctx.lineWidth = Math.max(1, cell*0.035);
   ctx.lineJoin = 'round';
-  const w = cell*0.34, h = cell*0.22;
+  // Jittered per cell. Woods clusters and cottage clusters are both varied this
+  // way; hills were the one landform stamped identically into every square, and
+  // against a border that is deliberately hand-wobbled, a rubber-stamped
+  // interior is exactly the thing that reads as machine-made.
+  const j = (k, amt) => 1 + seededWobble((seed||0) + k) * amt;
+  const w = cell*0.34*j(3, 0.22), h = cell*0.22*j(7, 0.30);
   ctx.beginPath();
   ctx.moveTo(-w, h*0.4);
-  ctx.lineTo(-w*0.28, -h*0.7);
-  ctx.lineTo(-w*0.02, -h*0.15);
-  ctx.lineTo(w*0.32, -h);
+  ctx.lineTo(-w*0.28*j(11, 0.35), -h*0.7*j(13, 0.25));
+  ctx.lineTo(-w*0.02, -h*0.15*j(17, 0.40));
+  ctx.lineTo(w*0.32*j(19, 0.35), -h*j(23, 0.20));
   ctx.lineTo(w, h*0.4);
   ctx.stroke();
   ctx.restore();
@@ -766,7 +782,7 @@ export function draw(){
   // border traced around the outer edge of each connected hill mass, not
   // per-tile, so a cluster reads as one landform (matches the real boards).
   const hillRegions = findConnectedRegions(terrain, 'HILL');
-  ctx.strokeStyle = 'rgba(94,72,44,0.75)';
+  ctx.strokeStyle = BOARD_INK.hillContour;
   ctx.lineWidth = Math.max(2, CELL*0.09);
   ctx.lineCap = 'round';
   for(const region of hillRegions){
@@ -808,7 +824,7 @@ export function draw(){
       const key = terrain[y][x];
       const cx_ = x*CELL+CELL/2, cyy = sy(y)*CELL+CELL/2;
       if(key==='HILL'){
-        drawHillGlyph(cx_, cyy, CELL);
+        drawHillGlyph(cx_, cyy, CELL, x*31 + y*57 + 11);
       } else if(key==='BUILDING'){
         drawBuildingCluster(cx_, cyy, CELL, x*41+y*67+3);
       }
@@ -829,7 +845,7 @@ export function draw(){
   }
 
   // grid
-  ctx.strokeStyle = 'rgba(90,72,45,0.16)';
+  ctx.strokeStyle = BOARD_INK.grid;
   ctx.lineWidth = 1;
   for(let x=0;x<=COLS;x++){ ctx.beginPath(); ctx.moveTo(x*CELL,0); ctx.lineTo(x*CELL,ROWS*CELL); ctx.stroke(); }
   for(let y=0;y<=ROWS;y++){ ctx.beginPath(); ctx.moveTo(0,y*CELL); ctx.lineTo(COLS*CELL,y*CELL); ctx.stroke(); }
@@ -849,17 +865,34 @@ export function draw(){
   if(state.phase==='deploy'){
     const deployRows = state.boardMode==='grand' ? 3 : 2;
     const blueTop = Math.min(sy(0), sy(deployRows-1));
-    ctx.fillStyle = 'rgba(46,69,102,0.14)';
-    ctx.fillRect(0, blueTop*CELL, COLS*CELL, deployRows*CELL);
-    const redTop = Math.min(sy(ROWS-deployRows), sy(ROWS-1));
-    ctx.fillStyle = 'rgba(163,64,58,0.10)';
-    ctx.fillRect(0, redTop*CELL, COLS*CELL, deployRows*CELL);
+    const redTop  = Math.min(sy(ROWS-deployRows), sy(ROWS-1));
+    // A flat wash is the wrong instrument on a light board. Strong enough to
+    // see, it drags every terrain in the zone toward one colour — measured, it
+    // compressed two terrain types from 44 apart to 39. Weak enough not to, and
+    // the red zone shifted the ground by 14 RGB units, which is invisible.
+    // So: a very light wash to say "something is different here", and a drawn
+    // boundary in the faction colour to say *what*. The line carries the
+    // meaning and costs the terrain underneath it nothing.
+    for(const [top, colour] of [[blueTop, FACTION_COLOR.blue], [redTop, FACTION_COLOR.red]]){
+      ctx.save();
+      ctx.fillStyle = hexA(colour, 0.055);
+      ctx.fillRect(0, top*CELL, COLS*CELL, deployRows*CELL);
+      // The inner edge of the zone — the line a player actually needs.
+      const innerY = (top === blueTop) ? (top + deployRows)*CELL : top*CELL;
+      ctx.strokeStyle = hexA(colour, 0.75);
+      ctx.lineWidth = Math.max(1.5, CELL*0.045);
+      ctx.setLineDash([CELL*0.30, CELL*0.20]);
+      ctx.beginPath();
+      ctx.moveTo(0, innerY); ctx.lineTo(COLS*CELL, innerY);
+      ctx.stroke();
+      ctx.restore();
+    }
   }
 
   // movement / target highlights
   if(highlightCells && highlightCells.length){
     for(const c of highlightCells){
-      ctx.fillStyle = c.kind==='move' ? 'rgba(120,90,40,0.30)' : c.kind==='charge' ? 'rgba(224,110,30,0.5)' : 'rgba(181,69,63,0.4)';
+      ctx.fillStyle = c.kind==='move' ? BOARD_INK.moveHighlight : c.kind==='charge' ? 'rgba(224,110,30,0.5)' : hexA(FACTION_COLOR.red, 0.42);
       ctx.fillRect(c.x*CELL+3, sy(c.y)*CELL+3, CELL-6, CELL-6);
     }
   }
@@ -869,7 +902,7 @@ export function draw(){
     ctx.save();
     ctx.fillStyle = 'rgba(184,147,79,0.5)';
     ctx.fillRect(dragState.hoverCell.x*CELL+2, sy(dragState.hoverCell.y)*CELL+2, CELL-4, CELL-4);
-    ctx.strokeStyle = 'rgba(253,246,227,0.9)'; ctx.lineWidth=2;
+    ctx.strokeStyle = 'rgba(46,36,21,0.85)'; ctx.lineWidth=2;
     ctx.strokeRect(dragState.hoverCell.x*CELL+2, sy(dragState.hoverCell.y)*CELL+2, CELL-4, CELL-4);
     ctx.restore(); // this pass used to leak lineWidth:2 into everything after it
   }
@@ -909,6 +942,11 @@ export function draw(){
     (stackGroups[key] = stackGroups[key] || []).push(u);
   }
   const STACK_OFFSETS = [{dx:-0.15,dy:-0.15,scale:0.72},{dx:0.15,dy:0.15,scale:0.72}];
+  // Drawn BEFORE the units. It is decoration, and this branch's whole argument
+  // is that pieces must out-shout decoration — a compass painted over a unit in
+  // the top-right corner (which is inside a deployment zone) contradicts that.
+  drawCompassRose();
+
   for(const key in stackGroups){
     const list = stackGroups[key];
     if(list.length===1){ drawUnit(list[0]); }
@@ -924,7 +962,7 @@ export function draw(){
     const vp = getUnitVisualPos(u);
     const cx = vp.x*CELL+CELL/2, cy = sy(vp.y)*CELL+CELL/2;
     ctx.save();
-    ctx.fillStyle = '#8a8274';
+    ctx.fillStyle = BOARD_INK.smokeMuzzle;
     [[-0.22,-0.30,0.16],[0.10,-0.36,0.13],[0.28,-0.18,0.11]].forEach(([ox,oy,r])=>{
       ctx.globalAlpha = 0.45;
       ctx.beginPath(); ctx.arc(cx+ox*CELL, cy+oy*CELL, r*CELL, 0, Math.PI*2); ctx.fill();
@@ -948,7 +986,7 @@ export function draw(){
       const smokeT = (elapsed - DEATH_SKULL_MS) / DEATH_SMOKE_MS; // 0..1
       const fade = 1 - smokeT;
       ctx.save();
-      ctx.fillStyle = '#7d7568';
+      ctx.fillStyle = BOARD_INK.smokeDeath;
       [[-0.15,-0.1,0.18],[0.15,-0.15,0.15],[0,0.05,0.20]].forEach(([ox,oy,r])=>{
         ctx.globalAlpha = 0.4*fade;
         const drift = smokeT*0.25;
@@ -961,15 +999,11 @@ export function draw(){
   // vignette: a soft darkening toward the board's outer edge, so the map reads
   // as a physical object sitting on a table rather than a flat filled rectangle
   const vw = COLS*CELL, vh = ROWS*CELL;
-  // Drawn here, immediately BEFORE the paper grain and vignette, so those fall
-  // over it — which is what makes it read as printed into the sheet rather than
-  // stuck on top of it.
-  drawCompassRose();
   ctx.fillStyle = getParchmentTexturePattern();
   ctx.fillRect(0, 0, vw, vh);
   const vignette = ctx.createRadialGradient(vw/2, vh/2, Math.min(vw,vh)*0.35, vw/2, vh/2, Math.hypot(vw,vh)*0.62);
   vignette.addColorStop(0, 'rgba(0,0,0,0)');
-  vignette.addColorStop(1, 'rgba(74,54,32,0.18)');
+  vignette.addColorStop(1, BOARD_INK.vignette);
   ctx.fillStyle = vignette;
   ctx.fillRect(0, 0, vw, vh);
 }

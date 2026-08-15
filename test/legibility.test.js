@@ -26,7 +26,10 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TERRAIN_PALETTE, FACTION_COLOR } from '../js/palette.js';
+import {
+  TERRAIN_PALETTE, FACTION_COLOR, CANOPY,
+  MARKER_CASING, MARKER_OUTLINE, SELECT_RING, SELECT_CASING,
+} from '../js/palette.js';
 
 /* ---------- colour maths ---------- */
 
@@ -254,6 +257,81 @@ test('terrain types are distinguishable from each other in normal vision', () =>
     }
   }
   assert.deepEqual(failures, [], `terrain pairs too close:\n  ${failures.join('\n  ')}`);
+});
+
+/* ---------- what is actually DRAWN, not just what the palette says ----------
+
+   The first version of these evals measured units against terrain fills, and
+   passed while the board was unreadable in two places: the tree canopies drawn
+   inside a woods cell are far darker than the WOODS fill, and the selection
+   ring was still a pale colour left over from the dark board. Measuring the
+   palette is not the same as measuring the board. These cover the difference. */
+
+/** Composite `fg` at `alpha` over `bg` — for marks that are drawn translucent. */
+function over(fgHex, alpha, bgHex) {
+  const [fr, fg_, fb] = hexToRgb(fgHex);
+  const [br, bg_, bb] = hexToRgb(bgHex);
+  const mix = (f, b) => Math.round(f * alpha + b * (1 - alpha));
+  const [r, g, b] = [mix(fr, br), mix(fg_, bg_), mix(fb, bb)];
+  return `#${[r, g, b].map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+}
+
+const rgbaParts = (s) => {
+  const m = /rgba?\(([^)]+)\)/.exec(s);
+  if (!m) return { hex: s, alpha: 1 };
+  const [r, g, b, a = '1'] = m[1].split(',').map((v) => v.trim());
+  const hx = `#${[r, g, b].map((v) => Number(v).toString(16).padStart(2, '0')).join('')}`;
+  return { hex: hx, alpha: Number(a) };
+};
+
+test('a unit stays visible on the tree canopies drawn inside a woods cell', () => {
+  // The killer case. A unit in woods does NOT stand on TERRAIN_PALETTE.WOODS —
+  // it stands on canopy discs drawn over it. Measured before the marker casing
+  // existed, a red unit on one canopy shade was 1.01:1: invisible.
+  const casing = rgbaParts(MARKER_CASING);
+  const failures = [];
+  for (const canopy of CANOPY) {
+    // The pale casing is what the eye actually finds against a dark canopy.
+    const effective = over(casing.hex, casing.alpha, canopy);
+    const cr = contrastRatio(effective, canopy);
+    if (cr < MIN_UNIT_CONTRAST) {
+      failures.push(`marker casing on canopy ${canopy}: contrast ${cr.toFixed(2)} < ${MIN_UNIT_CONTRAST}`);
+    }
+  }
+  assert.deepEqual(failures, [], `a unit would be lost in the woods:\n  ${failures.join('\n  ')}`);
+});
+
+test('the marker casing and outline between them separate a unit from ANY surface', () => {
+  // The casing handles dark grounds, the outline handles pale ones. Every
+  // surface the board can draw under a unit must be covered by at least one.
+  const casing = rgbaParts(MARKER_CASING);
+  const outline = rgbaParts(MARKER_OUTLINE);
+  const surfaces = [...Object.values(TERRAIN_PALETTE), ...CANOPY];
+  const failures = [];
+  for (const bg of surfaces) {
+    const c = contrastRatio(over(casing.hex, casing.alpha, bg), bg);
+    const o = contrastRatio(over(outline.hex, outline.alpha, bg), bg);
+    if (Math.max(c, o) < MIN_UNIT_CONTRAST) {
+      failures.push(`${bg}: casing ${c.toFixed(2)}, outline ${o.toFixed(2)} — neither reaches ${MIN_UNIT_CONTRAST}`);
+    }
+  }
+  assert.deepEqual(failures, [], `surfaces where a unit's edge disappears:\n  ${failures.join('\n  ')}`);
+});
+
+test('the selection ring is visible on every terrain AND against both factions', () => {
+  // Selection is the only feedback that a tap registered. The previous single
+  // pale ring measured 1.32:1 on a road square — a player could not tell
+  // whether their tap had done anything.
+  const failures = [];
+  for (const [key, ground] of Object.entries(TERRAIN_PALETTE)) {
+    const cr = contrastRatio(SELECT_CASING, ground);
+    if (cr < 3) failures.push(`selection casing on ${key}: ${cr.toFixed(2)} < 3`);
+  }
+  for (const [faction, unit] of Object.entries(FACTION_COLOR)) {
+    const cr = contrastRatio(SELECT_RING, unit);
+    if (cr < 3) failures.push(`selection ring against ${faction} unit: ${cr.toFixed(2)} < 3`);
+  }
+  assert.deepEqual(failures, [], `selection would be unreadable:\n  ${failures.join('\n  ')}`);
 });
 
 test('terrain pairs that rely on glyphs alone are the known, documented set', () => {

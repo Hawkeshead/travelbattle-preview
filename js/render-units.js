@@ -1,4 +1,4 @@
-import { CANOPY } from './palette.js';
+import { CANOPY, MARKER_CASING, MARKER_OUTLINE, SELECT_CASING, SELECT_RING } from './palette.js';
 import { CELL, SIDES, SIDE_COLOR, UNIT_TYPES, state } from './data-core.js';
 import { isConcealedFromEnemy } from './engine-rules.js';
 import { ctx, getUnitVisualPos, seededRand, sy } from './render-board.js';
@@ -161,7 +161,10 @@ export function getCannonSilhouette(img, key){
   const octx = off.getContext('2d');
   octx.drawImage(img, 0, 0);
   octx.globalCompositeOperation = 'source-in';
-  octx.fillStyle = '#ffffff';
+  // The halo painted in 8 offsets around the cannon PNG. White was correct on
+  // the old dark board and is 1.6:1 on the new pale one — this is the artillery
+  // equivalent of the marker casing, so it uses the same idea inverted: dark.
+  octx.fillStyle = '#2a1f12';
   octx.fillRect(0, 0, off.width, off.height);
   CANNON_SILHOUETTE_CACHE[key] = off;
   return off;
@@ -243,32 +246,51 @@ export function drawUnit(u, off){
   // nice touch on selection, but on the board the dot/chevron silhouette is what
   // actually reads at a glance, especially once units are stacked or mid-formation.
 
+  // Selection is drawn as a ring around the SQUARE, not as a recolour of the
+  // marker's own outline. The outline can't carry it: on light paper a light
+  // ring vanishes into the ground, and a dark one merges with the dark faction
+  // colours. A ring has room for both — see drawSelectionRing.
+  if(isSel) drawSelectionRing(cx, cy);
+
   ctx.save();
   ctx.translate(cx,cy);
   ctx.globalAlpha = concealed ? 0.55 : 1;
-  ctx.fillStyle = col;
-  ctx.strokeStyle = isSel ? '#f4e9c9' : 'rgba(0,0,0,0.4)';
-  ctx.lineWidth = isSel ? selectionStrokeWidth(size) : outlineWidth(size);
   if(concealed) ctx.setLineDash(concealDash(size));
 
-  if(t.key==='INFANTRY' || t.key==='GUARD'){
-    if(u.formation==='square') drawInfantrySquareDots(size);
-    else drawInfantryDots(size);
-  } else if(t.key==='HEAVY_CAV' || t.key==='LIGHT_CAV'){
-    drawCavalryChevrons(size);
-  } else if(t.isArtillery){
-    drawCannonImage(size, u.side);
-  } else if(t.key==='BRIGADIER'){
-    // star fallback (no historical portrait match)
-    ctx.beginPath();
-    for(let i=0;i<5;i++){
-      const ang = -Math.PI/2 + i*(2*Math.PI/5);
-      const ang2 = ang + Math.PI/5;
-      ctx.lineTo(Math.cos(ang)*r, Math.sin(ang)*r);
-      ctx.lineTo(Math.cos(ang2)*r*0.45, Math.sin(ang2)*r*0.45);
+  const shape = () => {
+    if(t.key==='INFANTRY' || t.key==='GUARD'){
+      if(u.formation==='square') drawInfantrySquareDots(size);
+      else drawInfantryDots(size);
+    } else if(t.key==='HEAVY_CAV' || t.key==='LIGHT_CAV'){
+      drawCavalryChevrons(size);
+    } else if(t.isArtillery){
+      drawCannonImage(size, u.side);
+    } else if(t.key==='BRIGADIER'){
+      // star fallback (no historical portrait match)
+      ctx.beginPath();
+      for(let i=0;i<5;i++){
+        const ang = -Math.PI/2 + i*(2*Math.PI/5);
+        const ang2 = ang + Math.PI/5;
+        ctx.lineTo(Math.cos(ang)*r, Math.sin(ang)*r);
+        ctx.lineTo(Math.cos(ang2)*r*0.45, Math.sin(ang2)*r*0.45);
+      }
+      ctx.closePath(); ctx.fill(); ctx.stroke();
     }
-    ctx.closePath(); ctx.fill(); ctx.stroke();
-  }
+  };
+
+  // Two-pass casing. A single outline colour cannot separate a dark faction
+  // marker from BOTH pale open ground and the dark tree canopies drawn in
+  // woods — measured, a red unit on a canopy disc was 1.01:1, worse than
+  // anything the palette change set out to fix. A pale casing laid under the
+  // dark outline makes the marker's contrast independent of what it stands on.
+  ctx.fillStyle = col;
+  ctx.strokeStyle = MARKER_CASING;
+  ctx.lineWidth = outlineWidth(size) * 3.1;
+  shape();
+  ctx.strokeStyle = MARKER_OUTLINE;
+  ctx.lineWidth = outlineWidth(size);
+  shape();
+
   ctx.setLineDash([]);
   ctx.globalAlpha = 1;
   ctx.restore();
@@ -303,17 +325,27 @@ export function drawColumnUnitPair(u1, u2){
   const size = CELL*0.66;
   const concealed = isConcealedFromEnemy(u1) || isConcealedFromEnemy(u2);
 
+  if(isSel) drawSelectionRing(cx, cy);
+
   ctx.save();
   ctx.translate(cx,cy);
   ctx.globalAlpha = concealed ? 0.55 : 1;
-  ctx.fillStyle = col;
-  ctx.strokeStyle = isSel ? '#f4e9c9' : 'rgba(0,0,0,0.4)';
-  ctx.lineWidth = isSel ? selectionStrokeWidth(size) : outlineWidth(size);
   if(concealed) ctx.setLineDash(concealDash(size));
+  // Same two-tone casing as a single marker — see drawUnit.
+  ctx.fillStyle = col;
+  ctx.strokeStyle = MARKER_CASING;
+  ctx.lineWidth = outlineWidth(size) * 3.1;
+  drawColumnDots(size);
+  ctx.strokeStyle = MARKER_OUTLINE;
+  ctx.lineWidth = outlineWidth(size);
   drawColumnDots(size);
   ctx.setLineDash([]);
   ctx.globalAlpha = 1;
   ctx.restore();
+
+  // An Attack Column can be concealed too; it was previously left with opacity
+  // only, which the single-marker path had already moved past.
+  if(concealed) drawConcealmentVeil(cx, cy, size, u1.x*31 + u1.y*57);
 
   if(u1.type==='GUARD' || u2.type==='GUARD'){
     drawGoldAsterisk(size, cx + size*0.34, cy - size*0.36);
@@ -327,9 +359,46 @@ export function drawColumnUnitPair(u1, u2){
 }
 
 /**
+ * A ring around the selected square. Two strokes: an ink casing that separates
+ * it from the pale board, and a brass ring inside that separates it from the
+ * dark faction colours. One colour cannot do both — the previous single pale
+ * stroke measured 1.32:1 against a road square, i.e. invisible.
+ */
+export function drawSelectionRing(cx, cy){
+  const r = CELL*0.44;
+  const w = Math.max(1.5, CELL*0.055);
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = SELECT_CASING;
+  ctx.lineWidth = w*1.9;
+  roundedSquarePath(r, CELL*0.16);
+  ctx.stroke();
+  ctx.strokeStyle = SELECT_RING;
+  ctx.lineWidth = w;
+  roundedSquarePath(r, CELL*0.16);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function roundedSquarePath(r, k){
+  ctx.beginPath();
+  ctx.moveTo(-r+k, -r);
+  ctx.arcTo( r, -r,  r,  r, k);
+  ctx.arcTo( r,  r, -r,  r, k);
+  ctx.arcTo(-r,  r, -r, -r, k);
+  ctx.arcTo(-r, -r,  r, -r, k);
+  ctx.closePath();
+}
+
+/**
  * Foliage drawn over a concealed unit, seeded by board position so it is
- * stable frame to frame. Deliberately partial — the unit must stay identifiable
- * to the player who owns it, so this obscures rather than hides.
+ * stable frame to frame.
+ *
+ * Deliberately kept to the PERIPHERY and at low opacity. An earlier version
+ * scattered canopy discs across the whole marker, which put 1.01:1 contrast
+ * over the very piece the owning player still has to be able to find — the
+ * unit was hidden from its owner, not merely concealed from the enemy.
  */
 export function drawConcealmentVeil(cx, cy, size, seed){
   ctx.save();
@@ -337,9 +406,11 @@ export function drawConcealmentVeil(cx, cy, size, seed){
   const leaves = 3;
   for(let i=0;i<leaves;i++){
     const a = (seededRand(seed + i*17) * Math.PI*2);
-    const d = size*(0.10 + seededRand(seed + i*29)*0.26);
-    const rr = size*(0.24 + seededRand(seed + i*41)*0.16);
-    ctx.globalAlpha = 0.42 + seededRand(seed + i*53)*0.16;
+    // Pushed out past the marker's own radius so the leaves break its edge
+    // rather than covering its middle.
+    const d = size*(0.40 + seededRand(seed + i*29)*0.16);
+    const rr = size*(0.17 + seededRand(seed + i*41)*0.11);
+    ctx.globalAlpha = 0.30 + seededRand(seed + i*53)*0.12;
     ctx.fillStyle = CANOPY[i % CANOPY.length];
     ctx.beginPath();
     ctx.arc(Math.cos(a)*d, Math.sin(a)*d, rr, 0, Math.PI*2);
