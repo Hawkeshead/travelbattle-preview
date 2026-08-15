@@ -964,7 +964,11 @@ export function draw(){
     ctx.save();
     ctx.fillStyle = BOARD_INK.smokeMuzzle;
     [[-0.22,-0.30,0.16],[0.10,-0.36,0.13],[0.28,-0.18,0.11]].forEach(([ox,oy,r])=>{
-      ctx.globalAlpha = 0.45;
+      // 0.60, not 0.45. Muzzle smoke is how a player sees which gun has already
+      // fired this round, and at the old value it measured 1.00-1.41:1 against
+      // the light board — on ploughed field, identical luminance to the ground.
+      // This puts it at the same 2.6-3.5:1 the crater beside it already had.
+      ctx.globalAlpha = 0.60;
       ctx.beginPath(); ctx.arc(cx+ox*CELL, cy+oy*CELL, r*CELL, 0, Math.PI*2); ctx.fill();
     });
     ctx.restore();
@@ -988,7 +992,7 @@ export function draw(){
       ctx.save();
       ctx.fillStyle = BOARD_INK.smokeDeath;
       [[-0.15,-0.1,0.18],[0.15,-0.15,0.15],[0,0.05,0.20]].forEach(([ox,oy,r])=>{
-        ctx.globalAlpha = 0.4*fade;
+        ctx.globalAlpha = 0.55*fade;
         const drift = smokeT*0.25;
         ctx.beginPath(); ctx.arc(cx+ox*CELL, cy+(oy-drift)*CELL, (r+smokeT*0.15)*CELL, 0, Math.PI*2); ctx.fill();
       });

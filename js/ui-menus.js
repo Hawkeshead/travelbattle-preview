@@ -214,6 +214,12 @@ export function showDifficultySelect(){
 ========================================================= */
 export function beginBoardSetup(){
   setBoardMode('standard'); // always reset in case the previous match was Grand Strategy
+  // Resize immediately, not at the end of processBoardRoll. setBoardMode has
+  // just republished --board-rows, so the CSS wrap collapses from a 20-row
+  // height to a 10-row one while the canvas is still the old size — and on a
+  // 4-6 the rotation ceremony waits on a human, so the board sits clipped and
+  // stretched 2:1 behind the modal for as long as they take to answer.
+  sizeCanvas();
   const keys = Math.random()<0.5 ? ['A','B'] : ['B','A'];
   state.boardAssignment = { red: keys[0], blue: keys[1] };
   state.boardRotation = { red: 0, blue: 0 };

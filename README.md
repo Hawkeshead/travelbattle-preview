@@ -81,9 +81,11 @@ Before pushing a change, check nothing is broken:
 npm run check
 ```
 
-That does four things: confirms every image and sound file referenced in the
+That does five things: confirms every image and sound file referenced in the
 code actually exists, confirms no file writes to a value another file owns,
-checks for references to names that don't exist, and runs the game-data tests.
+confirms every code reference in [TRIAGE.md](TRIAGE.md) still resolves to a real
+symbol, checks for references to names that don't exist, and runs the
+game-data tests.
 
 There's also `npm run smoke`, which boots the real game in a headless browser
 and plays through the opening. It's slower, and CI runs it for you on every push.
@@ -131,11 +133,12 @@ hurry, pick a run you know was green.
 | `js/data-core.js` | Loads `data/*.json`, board geometry, shared constants, game state |
 | `js/engine-*.js` | Rules: turn state, movement, combat, objectives |
 | `js/ai-*.js` | The computer opponent: deployment, tactics, strategy |
+| `js/palette.js` | Every colour on the board, in one DOM-free file so the legibility tests can import it |
 | `js/render-*.js` | Drawing the board and the units |
 | `js/ui-*.js` | Menus, the deployment screen, the battle screen |
 | `js/audio-*.js` | Sound — currently unplugged, see [AUDIO_SYSTEM.md](AUDIO_SYSTEM.md) |
 | `data/*.json` | All game content: units, scenarios, campaigns, narration |
-| `assets/` | Portraits and icons |
+| `assets/` | Portraits, icons, and the self-hosted fonts — see [ASSETS.md](ASSETS.md) |
 | `test/` | Game-data tests — run by `npm test` |
 | `tests/` | Browser smoke test, which actually plays the game — run by `npm run smoke` |
 | `tools/` | Repository checks used by CI |

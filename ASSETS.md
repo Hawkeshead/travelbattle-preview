@@ -39,10 +39,16 @@ so the game's typography can't be broken by a request failing, and so the two
 extra origins come off the critical path. Latin subsets only, and only the
 weights the stylesheet asks for.
 
+Each family ships as a single variable file with a `font-weight` *range*
+descriptor rather than one file per weight, which is why the whole set is 140K
+for five faces. Adding a new weight to the stylesheet therefore needs no new
+file — but check the range covers it, because a weight outside the range is
+synthesised by the browser and looks noticeably worse than the real thing.
+
 ## Pictures
 
 - `assets/portraits/` — 24 regiment portraits, carried across from the
-  TravelBattle Hub archive. See the note at `js/render-units.js:30`.
+  TravelBattle Hub archive. See the note above `js/render-units.js` → `REGIMENT_IMAGE_DATA`.
 - `assets/brigadiers/` — 6 commander portraits: Wellington, Uxbridge,
   Thomas Graham, Napoleon, Soult, Murat.
 - `assets/icons/` — 2 cannon icons.

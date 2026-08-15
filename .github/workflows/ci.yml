@@ -61,6 +61,11 @@ jobs:
       - name: Check module boundaries
         run: node tools/check-module-boundaries.mjs
 
+      # TRIAGE.md's references must still resolve. Line numbers drifted twice;
+      # symbols are checkable, so they are checked.
+      - name: Check TRIAGE anchors
+        run: node tools/check-doc-anchors.mjs
+
       # Catches references to names that don't exist in scope. Valid syntax, so
       # `node --check` misses it; under modules it's a ReferenceError at runtime,
       # on whatever line happens to run first.

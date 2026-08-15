@@ -7,7 +7,7 @@
   "scripts": {
     "start": "npx --yes http-server . -p 8080 -o",
     "test": "node --test \"test/*.test.js\"",
-    "check": "node tools/check-assets.mjs && node tools/check-module-boundaries.mjs && eslint . && npm test",
+    "check": "node tools/check-assets.mjs && node tools/check-module-boundaries.mjs && node tools/check-doc-anchors.mjs && eslint . && npm test",
     "smoke": "playwright test",
     "lint": "eslint ."
   },

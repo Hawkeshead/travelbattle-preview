@@ -4,9 +4,11 @@ Findings from a full review of the codebase. Every item marked **verified** was
 reproduced by reading the exact code path and confirming the logic, not
 inferred.
 
-Line references are to commit `8feac73` (the ES module conversion). If they have
-drifted again, search for the function name rather than trusting the number —
-that is what the "Where" line is really for.
+References name a **file and a symbol**, not a line number. Line numbers drifted
+twice — once through the ES module conversion, once through the visual overhaul
+— and both times this document silently pointed at unrelated code. Search for
+the symbol. `npm run check` verifies every reference still resolves, so a rename
+that orphans a finding fails the build instead of rotting quietly.
 
 Severity uses the standard triage rule: **CRITICAL/HIGH fix now, MEDIUM gets a
 deadline, LOW gets tracked.**
@@ -27,7 +29,7 @@ deadline, LOW gets tracked.**
 
 ### F1. Resuming a saved campaign into a branch crashed the game on load
 
-**Where:** `js/campaign.js` (seven call sites), `js/ui-menus.js`
+**Where:** `js/campaign.js` → `ensureModeChoices`; `js/ui-menus.js` → `ensureModeChoices`
 
 `#modeChoices` — the row of buttons inside the overlay — is not in
 `index.html`. It was built lazily, in only two places: `showModeSelect` and
@@ -51,14 +53,62 @@ element if it is missing and returns it, and routing every `campaign.js` call
 site through it. Behaviour on the working path is unchanged. Guarded by a test
 in `tests/smoke.spec.js`, confirmed to fail against the unfixed code.
 
+### F2. The board rendered horizontally squashed on phones (was M12)
+
+**Where:** `js/render-board.js` → `computeCellSize`
+
+The `Math.max(22, ...)` floor is gone. The cell now fits both axes, snapped to a
+whole device pixel, and reads the wrap's real computed padding rather than
+assuming 16px. Measured skew was 1.176 at 390pt and 1.226 at 375pt; it is 1.000
+at every viewport now. Guarded by `tests/visual-invariants.spec.js`.
+
+### F3. Part of the board was unreachable when zoomed in (was M11)
+
+**Where:** `js/render-board.js` → `clampMapPan`
+
+The canvas is flex-centred in its wrap and scales from its own top-left, so its
+origin is offset by the centring — which the clamp never accounted for. At
+1280x720 the bottom 91px could not be reached at any zoom above ~1.36x; on a
+phone at 3x that was more than a full row, i.e. a player's own back rank.
+Guarded by `tests/hit-testing.spec.js`.
+
+### F4. Safe-area insets on a notched iPhone (was M15)
+
+**Where:** `index.html` → `viewport-fit=cover`, and `env(safe-area-inset-*)` on `#app`
+
+Padding is on `#app` rather than `#topBar` deliberately: the status bar style is
+`black-translucent`, so the OS draws white text over whatever sits behind the
+notch, and that needs to be the dark board ground rather than the paper bar.
+
+### F5. Markers used fixed pixel sizes that broke at phone cell sizes
+
+**Where:** `js/render-units.js` → `statusPipRadius`, `selectionStrokeWidth`, `outlineWidth`, `concealDash`
+
+Never recorded as an open finding, but fixed by the same work and worth knowing.
+The status pip was a flat 5px, the selection stroke a flat 3px, the conceal dash
+a flat `[3,2]`. At a ~19px phone cell the pip covered nearly half the square and
+the dash fell below a device pixel. All are now fractions of the marker's box
+with a floor, tuned to match the old constants at desktop scale.
+
+### F6. Units were invisible in the woods, and selection nearly invisible everywhere
+
+**Where:** `js/palette.js` → `MARKER_CASING`, `MARKER_OUTLINE`, `SELECT_RING`, `SELECT_CASING`
+
+The legibility evals measured units against terrain fills, but a unit in woods
+stands on the canopy discs drawn over the fill — red on canopy measured 1.01:1,
+worse than the 1.03:1 that motivated inverting the palette. Selection was still
+the pale ring from the dark board: 1.32:1 on a road square. Both now use two
+tones, because the board draws surfaces from L* 27 to L* 82 and no single colour
+contrasts with both ends. The evals now measure what is drawn rather than what
+the palette declares.
+
 ---
 
 ## CRITICAL
 
 ### C1. Eleven of the fourteen Operations cannot be played — verified
 
-**Where:** `js/ui-deployment.js:54-59` (`canAddMoreToCurrentBrigade`), `:253`
-(`confirmCurrentBrigade`), `:50` (`sideFullyDeployed`)
+**Where:** `js/ui-deployment.js` → `canAddMoreToCurrentBrigade`, `confirmCurrentBrigade`, `sideFullyDeployed`
 
 Deployment requires each side to field exactly 3 Brigades, and refuses to
 confirm a Brigade holding fewer than 2 non-Brigadier units. A playable roster
@@ -113,7 +163,7 @@ Guarded by `test/scenarios.test.js`.
 
 ### H2. A second dice roll within 2.9 seconds silently voids the first combat — verified
 
-**Where:** `js/dice.js:22` vs `js/dice.js:106-109`
+**Where:** `js/dice.js` → `presentRollTrigger` (the `clearTimeout`) vs `showDice` (the 2900ms `_fadeT`)
 
 Every consequence of a resolved fight — pushback, retreat, unit removal,
 recording the attacker in `state.fought`, the replay log entry, clearing
@@ -137,7 +187,7 @@ There is no re-entrancy guard anywhere in the roll pipeline.
 
 ### H3. Forming an Attack Column starts a redraw loop that never stops — verified
 
-**Where:** `js/render-units.js:289-291`, `js/render-board.js:65`, `:108`, `:728`
+**Where:** `js/render-units.js` → `drawColumnUnitPair`; `js/render-board.js` → `getUnitVisualPos`, `ensureAnimationLoopRunning`
 
 Animation records are cleaned up lazily, only inside `getUnitVisualPos`, and
 only when the unit is actually drawn. When two Infantry double up into a Column,
@@ -158,7 +208,7 @@ games.
 
 ### H4. The AI never deliberately forms an Attack Column — verified
 
-**Where:** `js/ai-strategy.js:361-364`
+**Where:** `js/ai-strategy.js` → `aiDecideAndExecuteMove` (the `seekTactics` Column bonus)
 
 The scoring loop temporarily moves the unit onto the candidate square
 (`u.x=c.x; u.y=c.y` at `:328-329`) before evaluating it. The Column check then
@@ -173,7 +223,7 @@ down at `:417`. This is a copy-paste slip, not a design choice.
 
 ### H5. On a phone, any tap that drifts more than 6px does nothing — verified
 
-**Where:** `js/render-board.js:218-226`, `js/ui-battle.js:456`
+**Where:** `js/render-board.js` → `mapGestureMoved` (the 6px threshold); `js/ui-battle.js` → `consumeGestureFlag`
 
 A pointer movement of more than 6px sets `mapGestureMoved`, and the board's
 click handler discards the next click when that flag is set. 6px is well below
@@ -189,7 +239,7 @@ threshold combined with `mapZoom > 1`.
 
 ### H6. `endFightPhase` can run twice and advance the turn twice — verified
 
-**Where:** `js/ui-battle.js:314-329`, `:517`, `:194`
+**Where:** `js/ui-battle.js` → `endFightPhase`, `onCellClick`, `beginFightPhase`
 
 `endFightPhase` guards on `state.gameOver` but never checks `state.phase`. After
 the last fight resolves, `onCellClick` schedules `setTimeout(endFightPhase, 500)`
@@ -202,7 +252,7 @@ back, and `state.turnNumber` jumps by two.
 
 ### H7. Objectives are only checked when a unit dies — verified
 
-**Where:** `js/engine-objectives.js:15-33`, `js/engine-rules.js:669`, `:673-675`
+**Where:** `js/engine-objectives.js` → `checkCaptureZone`, `checkScenarioObjective`; `js/engine-rules.js` → `checkWinCondition`, `removeUnit`
 
 `checkScenarioObjective` has exactly two callers: `checkWinCondition`, which is
 only ever called from `removeUnit`, and `checkScenarioTurnLimit`, which only
@@ -239,11 +289,8 @@ Guarded by `test/scenarios.test.js`.
 | M8 | No `pointercancel` handler in the roster drag. Cancellation is common on mobile; the document listeners leak, `dragState` stays non-null so the board keeps painting a hover cell, and the drag ghost is stranded. | `js/ui-deployment.js:137-174` |
 | M9 | `draw()` recomputes static terrain data — connected regions three times, the full road adjacency map, the parchment and vignette overlays — on every single frame, though none of it depends on unit state. | `js/render-board.js:456`, `:486`, `:512-523`, `:585` |
 | M10 | Every viewport resize calls `resetMapView()`, destroying the player's zoom. On mobile the URL bar collapsing fires `resize`, so scrolling wipes a pinch-zoom. Undebounced, so each event also triggers a full canvas reallocation. | `js/render-board.js:144`; `js/ui-battle.js:715` |
-| M11 | `clampMapPan` assumes the canvas sits at the wrap's origin, but the wrap is flex-centred. When zoomed in, part of the board is unreachable and the opposite edge over-pans by the same amount. | `js/render-board.js:181-188` |
-| M12 | The board is rendered horizontally squashed on phones. `computeCellSize` floors the cell at 22px, so the canvas is styled wider than its container, and `max-width:100%` compresses it while the inline height survives — roughly 15% distortion in portrait. | `js/render-board.js:126-146`; `index.html:78` |
 | M13 | Tap targets are below the 44px minimum throughout (HUD buttons 38px at `:84`, dropping to 32px in landscape at `:301`; roster chips ~28px at `:201`; log tabs ~22px at `:175`), and combat information is set small: the Field Report at 10.5px (`:182`), dice notes at 8px and the dice legend at 8.5px (`:251-252`). Those last two carry the bonus reasons and margin legend. | `index.html:84`, `:175`, `:182`, `:201`, `:251-252`, `:301` |
 | M14 | No ARIA, no keyboard path, no focus management in any of the three modals. The canvas is the whole game surface and has no accessible name or text alternative. `#logOverlay` stays focusable and screen-reader-visible when "closed" — it is hidden by transform only. | `index.html` (throughout); `js/ui-battle.js:636-641` |
-| M15 | `apple-mobile-web-app-status-bar-style` is `black-translucent` with no `viewport-fit=cover` and no safe-area insets anywhere. On a notched iPhone added to the home screen, the top bar renders under the status bar. | `index.html:5-7` |
 
 ---
 
@@ -284,7 +331,7 @@ Guarded by `test/scenarios.test.js`.
 - **Audio degradation.** Failures fall back to silence at three independent
   levels, and the 8-second release safety net correctly prevents a stuck
   counter from permanently muting a sound.
-- **Strict-mode cleanliness.** All 19 files parse under strict mode. No `var`
+- **Strict-mode cleanliness.** All 20 files parse under strict mode. No `var`
   anywhere, no implicit globals, no `eval`, no `with`, no string `setTimeout`.
 - **The "House rule" comments** in `js/engine-rules.js` — the +1 against a unit
   still turned around, and the run-to-the-corner edge retreat — are intentional,

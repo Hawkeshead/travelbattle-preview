@@ -228,6 +228,17 @@ export function drawUnit(u, off){
 
   const concealed = isConcealedFromEnemy(u);
 
+  // Selection is drawn as a ring around the SQUARE, not as a recolour of the
+  // marker's own outline. The outline can't carry it: on light paper a light
+  // ring vanishes into the ground, and a dark one merges with the dark faction
+  // colours. A ring has room for both — see drawSelectionRing.
+  //
+  // Drawn HERE, above the Brigadier branch, because that branch returns early
+  // for any Brigadier with a portrait — which is all six of them. Below it, the
+  // ring never drew for the three most important pieces on each side, and their
+  // selection fell back to a pale stroke measuring under 2:1.
+  if(isSel) drawSelectionRing(cx, cy);
+
   // Brigadier: portrait photo instead of a drawn shape (falls back to the star below if unmatched).
   if(t.key==='BRIGADIER'){
     ctx.save();
@@ -236,7 +247,13 @@ export function drawUnit(u, off){
     const drew = drawBrigadierPortrait(size, u, isSel);
     ctx.globalAlpha = 1;
     ctx.restore();
-    if(drew) return;
+    if(drew){
+      // The same decorations every other marker gets. Skipping them here meant
+      // a Brigadier never showed a turned-around pip at all, and never showed
+      // that it was hiding in woods.
+      drawMarkerDecorations(u, t, cx, cy, size, concealed);
+      return;
+    }
     // fall through to the star shape below if no portrait was available
   }
 
@@ -295,10 +312,20 @@ export function drawUnit(u, off){
   ctx.globalAlpha = 1;
   ctx.restore();
 
+  drawMarkerDecorations(u, t, cx, cy, size, concealed);
+}
+
+/**
+ * The overlays every marker gets regardless of how its body was drawn: the
+ * concealment veil, the Guard/Heavy tier badge, and the turned-around pip.
+ *
+ * Extracted because the Brigadier portrait path returns early, and every
+ * Brigadier has a portrait — so all three of these silently never drew for the
+ * three most important pieces on each side.
+ */
+export function drawMarkerDecorations(u, t, cx, cy, size, concealed){
   // Concealment is only ever granted by standing in woods, so a hidden unit
   // should read as being BEHIND the trees rather than as a faded counter.
-  // A few canopy-coloured leaves broken across it does that far better than
-  // opacity alone, and costs three arcs.
   if(concealed) drawConcealmentVeil(cx, cy, size, u.x*31 + u.y*57);
 
   // Guard / Heavy Cavalry tier marker — gold asterisk in the corner

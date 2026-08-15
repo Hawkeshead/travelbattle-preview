@@ -25,15 +25,18 @@
 
    THE CONSTRAINT THAT PRODUCED THESE VALUES
 
-   For a red unit at L* 34 to reach contrast 2.5, terrain luminance has to be at
-   least L* 60. That pins every terrain into a narrow light band, so terrain can
-   no longer be separated by lightness — it is separated by hue, and by the
-   shape each type already draws.
+   For a red unit at L* 32 to reach contrast 2.5, terrain luminance has to be at
+   least about L* 60. That pins every terrain into a narrow light band, so
+   terrain can no longer be separated by lightness — it is separated by hue, and
+   by the shape each type already draws.
 
-   That last point matters and is a deliberate, accepted dependency: three
-   terrain pairs sit within ΔE 2 of each other under deuteranopia and are told
-   apart ONLY by their glyphs — the hill contour and chevrons, the woods canopy
-   clusters, the cottage roofs and walls. Those glyphs are load-bearing for
+   That last point matters and is a deliberate, accepted dependency: FOUR
+   terrain pairs fall below the ΔE 5 bar under deuteranopia — HILL|WOODS (1.2),
+   HILL|BUILDING (4.0), WOODS|BUILDING (4.2) and OPEN|HILL (4.9) — and are told
+   apart ONLY by their glyphs: the hill contour and chevrons, the woods canopy
+   clusters, the cottage roofs and walls. That exact set of four is asserted in
+   test/legibility.test.js, so if it grows a terrain has silently lost its
+   margin. Those glyphs are load-bearing for
    accessibility, not decoration. Never add a terrain type without a shape cue,
    and never quietly drop one of the existing ones.
 ========================================================= */
@@ -41,7 +44,7 @@
 export const TERRAIN_PALETTE = {
   OPEN:           '#bdb599', // pale olive-buff — bare ground; lightest non-road, lowest chroma
   HILL:           '#b9a084', // close to OPEN on purpose; elevation reads through the contour + chevrons
-  PLOUGHED_FIELD: '#d4a776', // muted ochre tilth. Chroma dropped 48.5 -> 31.9, now below the factions'
+  PLOUGHED_FIELD: '#d4a776', // muted ochre tilth. Chroma dropped 48.5 -> 33.2, below the red faction's 52.5
   WOODS:          '#98aa82', // light sage wash, so the dark canopy clusters finally read as tree crowns
   BUILDING:       '#c08e72', // weathered clay tile, under light cottage walls
   ROAD:           '#e6c7a8', // pale buff track — lighter than open ground, as on period maps
@@ -97,6 +100,6 @@ export const BOARD_INK = {
                                         // because a dark vignette is far more visible on light paper
                                         // and was costing legibility in the corners
   moveHighlight:'rgba(120,90,40,0.30)',
-  smokeMuzzle:  '#8a8274',
-  smokeDeath:   '#7d7568',
+  smokeMuzzle:  '#2a2620',  // dark: on light paper, pale smoke is invisible (measured 1.00:1 on ploughed field)
+  smokeDeath:   '#241f19',  // ditto, and it fades out, so it starts darker still
 };
