@@ -54,6 +54,12 @@ export const TERRAIN_PALETTE = {
 // more saturated than the things you are trying to find.
 export const FACTION_COLOR = { red: '#8e2421', blue: '#232d59' };
 
+// Tree canopy shades. Shared, because concealed units are veiled with the same
+// foliage that hides them — a unit in the woods should read as being behind the
+// trees, not as being slightly transparent. Defining these in two places is how
+// the veil and the actual woods would quietly drift apart.
+export const CANOPY = ['#33472a', '#243318', '#3d5230'];
+
 /* ---- the marks that sit on top of the map ----
    All dark, because the ground is now light. Kept here so a future palette
    change can see them next to the terrain they have to work against. */

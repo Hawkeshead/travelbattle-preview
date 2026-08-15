@@ -1,4 +1,4 @@
-import { TERRAIN_PALETTE } from './palette.js';
+import { CANOPY, TERRAIN_PALETTE } from './palette.js';
 import { CELL, COLS, HALF_COLS, ROWS, SIDES, SIDE_LABEL, setCell, state } from './data-core.js';
 import { inBounds, neighbors8, unitsAt } from './engine-rules.js';
 import { log, logReplay } from './engine-state.js';
@@ -195,6 +195,99 @@ export function resetMapView(){
   mapGesturePointers.clear();
   mapPinchStartDist = null; mapPanStart = null; mapGestureMoved = false;
   applyMapTransform();
+}
+
+/* =========================================================
+   BOARD ATMOSPHERE
+
+   Purely additive decoration, drawn late and at low opacity so it reads as
+   part of the printed sheet rather than as an overlay. Nothing here is
+   load-bearing: every piece can be deleted without affecting play, and each
+   bows out at small cell sizes, where it would be noise rather than
+   atmosphere.
+
+   All of it is drawn INSIDE the canvas but never changes canvas geometry —
+   no insets, no transforms. The board's actual frame is CSS box-shadow on
+   #board, deliberately, because a border or padding there would shrink the
+   content box while the bounding rect stayed put, and every tap would drift
+   with nothing visibly wrong.
+========================================================= */
+
+// The fold where two physical boards meet. `across` draws it horizontally.
+export function drawBoardSeam(at, length, across){
+  ctx.save();
+  if(across){ ctx.translate(0, at); ctx.rotate(-Math.PI/2); ctx.translate(-at, 0); }
+  const w = Math.max(1, CELL*0.05);
+  // shadow in the valley of the fold, catch-light on the near side of it
+  const g = ctx.createLinearGradient(at - w*3, 0, at + w*3, 0);
+  g.addColorStop(0,   'rgba(74,54,32,0)');
+  g.addColorStop(0.42,'rgba(74,54,32,0.16)');
+  g.addColorStop(0.5, 'rgba(74,54,32,0.05)');
+  g.addColorStop(0.58,'rgba(255,248,226,0.20)');
+  g.addColorStop(1,   'rgba(74,54,32,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(at - w*3, 0, w*6, length);
+  // the crease itself, broken the way a folded sheet actually creases
+  ctx.strokeStyle = 'rgba(74,58,38,0.45)';
+  ctx.lineWidth = Math.max(1, CELL*0.028);
+  ctx.setLineDash([CELL*0.22, CELL*0.16]);
+  ctx.beginPath(); ctx.moveTo(at, 0); ctx.lineTo(at, length); ctx.stroke();
+  ctx.restore();
+}
+
+// A compass rose, printed on the map. Skipped on small boards: at phone cell
+// sizes it is illegible clutter sitting on playable squares, and a decoration
+// that costs you a square you needed to read is not decoration.
+export function drawCompassRose(){
+  if(CELL < 40) return;
+  const r = CELL*1.05;
+  const cx = COLS*CELL - r*1.35, cy = r*1.35;
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.globalAlpha = 0.22;
+  ctx.strokeStyle = '#4a3a26';
+  ctx.fillStyle = '#4a3a26';
+  ctx.lineWidth = Math.max(0.75, r*0.018);
+
+  // graduated ring
+  ctx.beginPath(); ctx.arc(0, 0, r*0.86, 0, Math.PI*2); ctx.stroke();
+  ctx.beginPath(); ctx.arc(0, 0, r*0.78, 0, Math.PI*2); ctx.stroke();
+  for(let i=0;i<32;i++){
+    const a = (i/32)*Math.PI*2;
+    const inner = (i%4===0) ? r*0.70 : r*0.75;
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(a)*inner, Math.sin(a)*inner);
+    ctx.lineTo(Math.cos(a)*r*0.78, Math.sin(a)*r*0.78);
+    ctx.stroke();
+  }
+
+  // four-point star, each arm a pair of triangles so it reads engraved
+  for(let i=0;i<4;i++){
+    const a = i*Math.PI/2 - Math.PI/2;
+    const tip = r*0.66, waist = r*0.14;
+    const ax = Math.cos(a), ay = Math.sin(a);
+    const px = -ay, py = ax; // perpendicular
+    ctx.beginPath();
+    ctx.moveTo(ax*tip, ay*tip);
+    ctx.lineTo(px*waist, py*waist);
+    ctx.lineTo(0, 0);
+    ctx.closePath();
+    ctx.globalAlpha = 0.26; ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(ax*tip, ay*tip);
+    ctx.lineTo(-px*waist, -py*waist);
+    ctx.lineTo(0, 0);
+    ctx.closePath();
+    ctx.globalAlpha = 0.14; ctx.fill();
+  }
+
+  // N
+  ctx.globalAlpha = 0.34;
+  ctx.font = `600 ${r*0.30}px Cinzel, serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('N', 0, -r*0.80);
+  ctx.restore();
 }
 
 export function clampMapPan(){
@@ -438,7 +531,7 @@ export function roundedBlobPath(ctx, x, y, w, h, r){
 // tree-blob — a few individual tree crowns rather than one solid mass, in
 // varied green tones for depth. Seeded per cell so it's stable across redraws.
 export function drawTreeCanopyCluster(cx, cy, cellSize, seed){
-  const shades = ['#33472a','#243318','#3d5230'];
+  const shades = CANOPY;
   const n = 4 + Math.floor(seededRand(seed*3+1)*2); // 4-5 canopies
   for(let i=0;i<n;i++){
     const ang = seededRand(seed*11+i*17+1) * Math.PI*2;
@@ -741,13 +834,15 @@ export function draw(){
   for(let x=0;x<=COLS;x++){ ctx.beginPath(); ctx.moveTo(x*CELL,0); ctx.lineTo(x*CELL,ROWS*CELL); ctx.stroke(); }
   for(let y=0;y<=ROWS;y++){ ctx.beginPath(); ctx.moveTo(0,y*CELL); ctx.lineTo(COLS*CELL,y*CELL); ctx.stroke(); }
 
-  // seam between the two physical boards
-  ctx.strokeStyle = 'rgba(74,58,38,0.45)';
-  ctx.lineWidth = 2;
-  ctx.setLineDash([6,4]);
-  ctx.beginPath(); ctx.moveTo(HALF_COLS*CELL,0); ctx.lineTo(HALF_COLS*CELL,ROWS*CELL); ctx.stroke();
-  ctx.setLineDash([]);
-  ctx.lineWidth = 1;
+  // The join between the two physical boards, drawn as a crease in the paper
+  // rather than a dashed rule: a soft shadow on one side of the fold, a
+  // catch-light on the other, and a broken ink line down the middle. It is a
+  // real seam between two sheets pushed together, so it should read as one.
+  drawBoardSeam(HALF_COLS*CELL, ROWS*CELL);
+  if(state.boardMode === 'grand'){
+    // Grand Strategy is a 2x2 of boards, so there is a horizontal join too.
+    drawBoardSeam(HALF_COLS*CELL, COLS*CELL, true);
+  }
 
   // deployment zone tint during deploy phase (Blue = top rows, Red = bottom rows;
   // depth is 2 for a standard match, 3 for Grand Strategy — see attemptDeployAt)
@@ -866,6 +961,10 @@ export function draw(){
   // vignette: a soft darkening toward the board's outer edge, so the map reads
   // as a physical object sitting on a table rather than a flat filled rectangle
   const vw = COLS*CELL, vh = ROWS*CELL;
+  // Drawn here, immediately BEFORE the paper grain and vignette, so those fall
+  // over it — which is what makes it read as printed into the sheet rather than
+  // stuck on top of it.
+  drawCompassRose();
   ctx.fillStyle = getParchmentTexturePattern();
   ctx.fillRect(0, 0, vw, vh);
   const vignette = ctx.createRadialGradient(vw/2, vh/2, Math.min(vw,vh)*0.35, vw/2, vh/2, Math.hypot(vw,vh)*0.62);

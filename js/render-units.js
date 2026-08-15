@@ -1,6 +1,7 @@
+import { CANOPY } from './palette.js';
 import { CELL, SIDES, SIDE_COLOR, UNIT_TYPES, state } from './data-core.js';
 import { isConcealedFromEnemy } from './engine-rules.js';
-import { ctx, getUnitVisualPos, sy } from './render-board.js';
+import { ctx, getUnitVisualPos, seededRand, sy } from './render-board.js';
 
 export const UNIT_IMAGE_DATA = {
   cannon_red: 'assets/icons/cannon_red.png',
@@ -272,6 +273,12 @@ export function drawUnit(u, off){
   ctx.globalAlpha = 1;
   ctx.restore();
 
+  // Concealment is only ever granted by standing in woods, so a hidden unit
+  // should read as being BEHIND the trees rather than as a faded counter.
+  // A few canopy-coloured leaves broken across it does that far better than
+  // opacity alone, and costs three arcs.
+  if(concealed) drawConcealmentVeil(cx, cy, size, u.x*31 + u.y*57);
+
   // Guard / Heavy Cavalry tier marker — gold asterisk in the corner
   if((t.key==='GUARD') || (t.key==='HEAVY_CAV')){
     drawGoldAsterisk(size, cx + size*0.36, cy - size*0.34);
@@ -317,6 +324,28 @@ export function drawColumnUnitPair(u1, u2){
     ctx.beginPath(); ctx.arc(cx-size*0.34, cy-size*0.36, statusPipRadius(size), 0, Math.PI*2); ctx.fill();
     ctx.restore();
   }
+}
+
+/**
+ * Foliage drawn over a concealed unit, seeded by board position so it is
+ * stable frame to frame. Deliberately partial — the unit must stay identifiable
+ * to the player who owns it, so this obscures rather than hides.
+ */
+export function drawConcealmentVeil(cx, cy, size, seed){
+  ctx.save();
+  ctx.translate(cx, cy);
+  const leaves = 3;
+  for(let i=0;i<leaves;i++){
+    const a = (seededRand(seed + i*17) * Math.PI*2);
+    const d = size*(0.10 + seededRand(seed + i*29)*0.26);
+    const rr = size*(0.24 + seededRand(seed + i*41)*0.16);
+    ctx.globalAlpha = 0.42 + seededRand(seed + i*53)*0.16;
+    ctx.fillStyle = CANOPY[i % CANOPY.length];
+    ctx.beginPath();
+    ctx.arc(Math.cos(a)*d, Math.sin(a)*d, rr, 0, Math.PI*2);
+    ctx.fill();
+  }
+  ctx.restore();
 }
 
 /* =========================================================
