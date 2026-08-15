@@ -25,25 +25,32 @@ at the same time you add the file, so the record doesn't drift.
 
 | Files | Family | Source | Licence |
 |---|---|---|---|
-| `assets/fonts/cormorant-garamond-*.woff2` | Cormorant Garamond | [Google Fonts](https://fonts.google.com/specimen/Cormorant+Garamond) | SIL Open Font License 1.1 |
-| `assets/fonts/cinzel-*.woff2` | Cinzel | [Google Fonts](https://fonts.google.com/specimen/Cinzel) | SIL Open Font License 1.1 |
-| `assets/fonts/inter-*.woff2` | Inter | [Google Fonts](https://fonts.google.com/specimen/Inter) | SIL Open Font License 1.1 |
-| `assets/fonts/ibm-plex-mono-*.woff2` | IBM Plex Mono | [Google Fonts](https://fonts.google.com/specimen/IBM+Plex+Mono) | SIL Open Font License 1.1 |
+| `assets/fonts/cormorant-garamond.woff2` | Cormorant Garamond | [Google Fonts](https://fonts.google.com/specimen/Cormorant+Garamond) | SIL Open Font License 1.1 |
+| `assets/fonts/cinzel.woff2` | Cinzel | [Google Fonts](https://fonts.google.com/specimen/Cinzel) | SIL Open Font License 1.1 |
+| `assets/fonts/inter.woff2` | Inter | [Google Fonts](https://fonts.google.com/specimen/Inter) | SIL Open Font License 1.1 |
+| `assets/fonts/ibm-plex-mono-400.woff2`, `assets/fonts/ibm-plex-mono-600.woff2` | IBM Plex Mono | [Google Fonts](https://fonts.google.com/specimen/IBM+Plex+Mono) | SIL Open Font License 1.1 |
 
-The OFL allows bundling and redistribution, including commercially, with no
-attribution requirement — recorded here because it's useful to know, not
-because anything is owed.
+The OFL allows bundling and redistribution, including commercially. It does
+require one thing, and it is easy to miss: clause 2 says the licence text and
+copyright notices must travel *with* the font files. `assets/fonts/OFL.txt`
+carries both — the four families' copyright lines, taken from their upstream
+repositories, and the canonical OFL 1.1 text. Deleting that file while keeping
+the fonts would put the repo out of compliance.
 
 These used to be loaded from Google's CDN. They're served from this repo now
 so the game's typography can't be broken by a request failing, and so the two
 extra origins come off the critical path. Latin subsets only, and only the
 weights the stylesheet asks for.
 
-Each family ships as a single variable file with a `font-weight` *range*
-descriptor rather than one file per weight, which is why the whole set is 140K
-for five faces. Adding a new weight to the stylesheet therefore needs no new
-file — but check the range covers it, because a weight outside the range is
-synthesised by the browser and looks noticeably worse than the real thing.
+Five files, four families, 140K in total. Cormorant Garamond, Cinzel and Inter
+each ship as ONE variable file with a `font-weight` *range* descriptor
+(400 700, 400 700 and 400 600 respectively), so a new weight inside that range
+costs no new file. IBM Plex Mono is the exception: it ships as two STATIC files
+at 400 and 600, so a third mono weight does mean a third file.
+
+Either way, check the weight is actually covered before using it. A weight with
+no matching face is synthesised by the browser — smeared outlines rather than
+real bold — and it fails silently, looking merely slightly wrong.
 
 ## Pictures
 

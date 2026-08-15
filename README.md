@@ -30,7 +30,7 @@ work through a campaign of linked engagements.
 | **vs AI** | Play a side against the computer, at three difficulties. |
 | **Operations** | Standalone historical scenarios with their own objectives. |
 | **Campaigns** | Linked engagements with branching choices; progress saves automatically. |
-| **Grand Strategy** | A larger 20×20 board with doubled armies. |
+| **Grand Strategy** | A larger 20×20 board, armies roughly doubled — 31 units a side rather than 17, still 3 Brigades. |
 
 > Some Operations can't currently be deployed — see C1 in [TRIAGE.md](TRIAGE.md).
 > Hotseat, vs AI and Grand Strategy are unaffected.
@@ -72,8 +72,9 @@ That serves it at http://localhost:8080 and opens a browser.
 
 **You must use this command. The game will not work if you double-click
 `index.html`.** Browsers refuse to let a page opened as a local file load its
-own data files, and the game loads all its content from `data/*.json`. If you
-try, you get a red error card explaining exactly that.
+own files, and this game loads both its content and its *code* that way. If you
+try, you get a red card saying so — it names ES modules as the reason, which is
+the stricter of the two limits and the one you hit first.
 
 Before pushing a change, check nothing is broken:
 
@@ -83,12 +84,13 @@ npm run check
 
 That does five things: confirms every image and sound file referenced in the
 code actually exists, confirms no file writes to a value another file owns,
-confirms every code reference in [TRIAGE.md](TRIAGE.md) still resolves to a real
-symbol, checks for references to names that don't exist, and runs the
+confirms every `file` → `symbol` reference in any top-level `.md` still
+resolves, checks for references to names that don't exist, and runs the
 game-data tests.
 
 There's also `npm run smoke`, which boots the real game in a headless browser
-and plays through the opening. It's slower, and CI runs it for you on every push.
+and plays through the opening. It's slower, and CI runs it for you on every
+push to `main` and on every pull request.
 
 One caveat worth knowing: `npm run check` passing does **not** mean the game is
 bug-free. It means nothing has got *worse*. The known bugs in
@@ -131,18 +133,19 @@ hurry, pick a run you know was green.
 |---|---|
 | `index.html` | The page shell and all the styling |
 | `js/data-core.js` | Loads `data/*.json`, board geometry, shared constants, game state |
-| `js/engine-*.js` | Rules: turn state, movement, combat, objectives |
+| `js/engine-*.js` | Rules and history: movement, combat, objectives, and the undo/replay log |
 | `js/ai-*.js` | The computer opponent: deployment, tactics, strategy |
+| `js/storage.js` | Scopes saved progress per deployment, so a preview link can't overwrite the live save |
 | `js/palette.js` | Every colour on the board, in one DOM-free file so the legibility tests can import it |
 | `js/render-*.js` | Drawing the board and the units |
 | `js/ui-*.js` | Menus, the deployment screen, the battle screen |
 | `js/audio-*.js` | Sound — currently unplugged, see [AUDIO_SYSTEM.md](AUDIO_SYSTEM.md) |
 | `data/*.json` | All game content: units, scenarios, campaigns, narration |
 | `assets/` | Portraits, icons, and the self-hosted fonts — see [ASSETS.md](ASSETS.md) |
-| `test/` | Game-data tests — run by `npm test` |
-| `tests/` | Browser smoke test, which actually plays the game — run by `npm run smoke` |
+| `test/` | Node tests: scenario data, the palette legibility maths, and the repo checks themselves — run by `npm test` |
+| `tests/` | Playwright suites in a real browser — smoke, hit-testing, palette evals, visual invariants — run by `npm run smoke` |
 | `tools/` | Repository checks used by CI |
-| `.github/workflows/ci.yml` | What GitHub runs on every push |
+| `.github/workflows/ci.yml` | What GitHub runs on pushes to `main` and on pull requests |
 
 **Changing game content — units, scenarios, campaign text — means editing
 `data/*.json` only.** No code changes needed.

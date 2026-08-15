@@ -6,7 +6,7 @@
 
 ## Files
 
-- `js/audio-manager.js` — the generic, reusable engine. Music/ambience playback, per-category volume, mute, random-variation selection (no immediate repeats), a simple priority/ducking system, coarse stereo positioning, and settings persistence (localStorage). Nothing in here references specific game events or DOM outside the settings panel.
+- `js/audio-manager.js` — the generic, reusable engine. Music/ambience playback, per-category volume, mute, random-variation selection (no immediate repeats), a simple priority/ducking system, and settings persistence (localStorage). `panForBoardX()` is there for coarse stereo positioning but never takes effect — `HTMLAudioElement` has no `pan` property, so its guard is always false, and nothing passes `opts.pan` in the first place. See L9 in TRIAGE.md; making it work needs a WebAudio `StereoPannerNode`. Nothing in here references specific game events or DOM outside the settings panel.
 - `js/audio-catalog.js` — the `AUDIO` object: maps each event key to its file path(s). This is the file to edit when adding or swapping a sound — no code changes needed elsewhere.
 - `js/audio-hooks.js` — the only file that connects real game events (button clicks, phase changes, combat results, etc.) to `AudioManager` calls. Keeps every other game file free of scattered audio logic, per the original brief's instruction.
 
